@@ -104,7 +104,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 7</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 8</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -138,7 +138,7 @@ try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(blank(),JSON.pars
 if((S.v||0)<6){S.say=true;S.v=6}
 let busy=false,DB=null,saveT=0,writing=false;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let D=!!SR;
-const KKEY='scoach.key',MKEY='scoach.model',API='https://generativelanguage.googleapis.com/v1beta/models';
+const KKEY='scoach.key',MKEY='scoach.model2',API='https://generativelanguage.googleapis.com/v1beta/models';
 let apiKey='',model='',cands=null;
 try{apiKey=localStorage.getItem(KKEY)||'';model=localStorage.getItem(MKEY)||''}catch(e){}
 async function listModels(key){
@@ -147,8 +147,8 @@ async function listModels(key){
   const j=await r.json();
   const names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>String(m.name).replace('models/',''));
   const score=n=>{if(!/flash/.test(n)||/image|tts|audio|live|embed|exp|robot|computer|native/.test(n))return -1;
-    if(n==='gemini-flash-latest')return 999;const v=parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
-    return v*10+(/lite/.test(n)?0:4)+(/preview/.test(n)?-2:0)+(/-\d{3}$|\d{2}-\d{4}/.test(n)?-1:0)};
+    if(n==='gemini-flash-lite-latest')return 999;if(n==='gemini-flash-latest')return 1;const v=parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
+    return v*10+(/lite/.test(n)?8:0)+(/preview/.test(n)?-2:0)+(/-\d{3}$|\d{2}-\d{4}/.test(n)?-1:0)};
   return names.filter(n=>score(n)>=0).sort((a,b)=>score(b)-score(a));
 }
 async function ask(prompt){
@@ -157,15 +157,15 @@ async function ask(prompt){
   const list=[...new Set([model,...cands].filter(Boolean))].slice(0,4);
   let last={code:'no_model'};
   for(const m of list){
-    for(const think of [true,false]){
+    for(const think of [{thinkingLevel:'minimal'},{thinkingLevel:'low'},{thinkingBudget:0},null]){
       const gc={responseMimeType:'application/json',temperature:0.3};
-      if(think)gc.thinkingConfig={thinkingBudget:0};
+      if(think)gc.thinkingConfig=think;
       let r;try{r=await fetch(API+'/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:gc})})}catch(e){throw{code:'net'}}
       if(r.ok){const j=await r.json();const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
         if(m!==model){model=m;try{localStorage.setItem(MKEY,m)}catch(e){}}
         try{return JSON.parse(t.replace(/^\s*```(?:json)?|```\s*$/g,''))}catch(e){throw{code:'bad_json'}}}
       const body=await r.text();
-      if(r.status===400&&think&&/think/i.test(body))continue;
+      if(r.status===400&&think&&/think|level|budget/i.test(body))continue;
       if(/API key not valid|API_KEY_INVALID/i.test(body))throw{code:'bad_key'};
       if(r.status===429&&!/limit: 0\b/.test(body))throw{code:'rate_limited'};
       last={code:'http'+r.status};break;
@@ -275,19 +275,18 @@ NEW LEARNER MESSAGE (speech-to-text):
 """${text}"""
 
 Do two jobs.
-JOB 1, CHECK: list every chance in the new message, in order. For each slip, group by the sentence it is in.
+JOB 1, CHECK: count every chance in the new message (a number). For each slip, group by the sentence it is in.
 Also flag naturalness ONLY when a phrase is so unnatural a native speaker would struggle or wince. If it is understandable, do NOT flag it. Usually this list is empty. Never flag grammar outside the target as a slip.
 If a possible slip could also be correct (a name, a title, unclear speech), do NOT put it in slips: put it in "unsure" with a short yes/no question, e.g. "Is Diaries the name of a show?".
 JOB 2, REPLY like a friend in a real-life conversation: react naturally to what they said with real interest (a short opinion or a quick follow-up, max 1 sentence, no grammar talk), then ONE question. You choose the topics; move to a new everyday topic every few turns. The question must force many target forms in their answer: third-person singular subjects (a friend, their boss, a city), plural nouns, there is/are/was/were, has/have, does/do, comparisons of groups, habits of other people. Ask for 3 or 4 sentences. Under 45 words total. Vary topics.
 If the message gave fewer than 5 chances because the learner drifted (talked mostly with I/you, past tense with no helpers, or went off topic), set offTarget true and start the reply with one friendly line asking them to put reps on he/she/it and plural subjects.${drill}
 
 Return ONLY JSON:
-{"chances":[{"text":"my dad works","cat":"third_person","ok":true}],
+{"reply":"...","chances":12,
 "slips":[{"sentence":"exact sentence as they said it","count":1,"corrected":"the full corrected sentence","items":[{"wrong":"she like","right":"she likes","cat":"third_person"}],"steps":["Find the subject: ...","Rule: ...","Example: ..."]}],
 "unnatural":[{"quote":"...","better":"..."}],
 "unsure":[{"quote":"Diaries is so funny","question":"Is Diaries the name of a show?","wrong":"Diaries is","right":"Diaries are","cat":"be_present"}],
-"offTarget":false,
-"reply":"..."}
+"offTarget":false}
 "count" = number of slips in that sentence. "steps" = 2 or 3 very short steps that explain the fix, the last one an example.`;
 }
 function fixPrompt(f,text){
@@ -504,12 +503,12 @@ async function analyze(text,ls){
   setBusy(false);apply(r||{},ls||[]);
 }
 function apply(r,ls){
-  const ch=Array.isArray(r.chances)?r.chances:[];
+  const ch=Array.isArray(r.chances)?r.chances:[],cN=typeof r.chances==='number'?Math.max(0,Math.round(r.chances)):ch.length;
   const slips=(Array.isArray(r.slips)?r.slips:[]).filter(s=>s&&s.sentence);
   const caught=new Set(ls.map(s=>s.h.wrong));
   const isCaught=s=>(s.items||[]).length>0&&(s.items||[]).every(m=>[...caught].some(c=>toks(m.wrong).join(' ').includes(c)||c.includes(toks(m.wrong).join(' '))));
   const extra=slips.filter(s=>!isCaught(s));
-  const c=ch.length,gSlip=Math.max(ch.filter(x=>!x.ok).length,slips.reduce((a,s)=>a+(+s.count||1),0));
+  const c=cN,gSlip=Math.max(ch.filter(x=>!x.ok).length,slips.reduce((a,s)=>a+(+s.count||1),0));
   const nSlip=Math.max(gSlip,ls.length+extra.reduce((a,s)=>a+(+s.count||1),0)),nc=Math.max(c,nSlip);
   let meIdx=-1;S.items.forEach((it,i)=>{if(it.type==='me'&&!it.fix)meIdx=i});
   S.undo={streak:S.streak,tens:S.tens,tc:S.tc,tok:S.tok,days:JSON.parse(JSON.stringify(S.days)),mistakes:JSON.parse(JSON.stringify(S.mistakes)),c:nc,local:ls.length,idx:meIdx};

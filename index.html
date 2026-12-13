@@ -104,7 +104,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 6</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 7</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -301,7 +301,7 @@ Is the attempt free of -s ending and agreement slips, with every original slip f
 }
 
 /* ---------- instant on-phone -s checker ---------- */
-const toks=s=>String(s).toLowerCase().replace(/[’`]/g,"'").replace(/[^a-z' ]+/g,' ').split(/\s+/).filter(Boolean);
+const toks=s=>String(s).toLowerCase().replace(/[’`]/g,"'").replace(/[^a-z0-9' ]+/g,' ').split(/\s+/).filter(Boolean);
 const third=v=>v==='have'?'has':v==='do'?'does':v==='go'?'goes':/(s|sh|ch|x|z|o)$/.test(v)?v+'es':/[^aeiou]y$/.test(v)?v.slice(0,-1)+'ies':v+'s';
 const BASEV='like want need work live go do have say think know make take get play study watch love hate eat drink use try feel look come write speak talk help teach run cook wake sleep spend buy prefer enjoy seem mean start finish keep tell call drive walk listen believe understand remember forget wear miss move stay leave pay send learn sing dance swim travel visit agree hope wish carry fly cry worry own earn smoke stand sit win lose care become give bring clean wash fix build paint draw answer ask show find choose follow grow hold join laugh meet order pass plan practice pull push reach relax rest return ride save sell serve share shop smile solve stop support throw touch train turn wait wonder text post chat check change open close teach catch hang kick hug kiss dress guess'.split(' ');
 const BASE=new Set(BASEV),S3={};BASEV.forEach(v=>S3[third(v)]=v);
@@ -315,17 +315,24 @@ const NOTV=new Set("is was were are am isn't wasn't weren't aren't would could s
 const MODAL=new Set("can could will would should must might may cannot can't won't wouldn't shouldn't couldn't gonna wanna does did doesn't didn't don't do".split(' '));
 const INV=new Set("does did do can will would should could doesn't didn't don't can't won't".split(' '));
 const PRON=new Set('he she it you we they i'.split(' '));
-const NOUNS='book friend person child kid brother sister car city country language game movie song student class job idea place day year hour minute week month dollar mile page room house dog cat cup problem question mistake word sentence teacher apple phone picture photo video hobby sport team player thing time parent cousin coworker colleague girl boy guy rule example reason story store shop restaurant meal dish ticket man woman habit skill subject course lesson'.split(' ');
-const plural=n=>({child:'children',person:'people',man:'men',woman:'women'})[n]||(/(s|sh|ch|x)$/.test(n)?n+'es':/[^aeiou]y$/.test(n)?n.slice(0,-1)+'ies':n+'s');
+const NOUNS='boy girl kid child baby man woman guy person friend brother sister mom dad mother father parent son daughter uncle aunt cousin grandparent grandma grandpa grandmother grandfather husband wife boyfriend girlfriend neighbor roommate classmate teammate coworker colleague boss teacher student doctor nurse driver worker player singer actor actress artist writer farmer officer soldier customer client guest tourist stranger fan member leader teen teenager adult partner coach manager employee engineer lawyer chef cook waiter dancer athlete youtuber streamer influencer city country town village house home apartment room school university college class classroom office store shop mall market restaurant cafe hotel hospital bank park street road building church library museum airport station gym beach island mountain river lake field farm kitchen bedroom bathroom garden yard bridge floor book car bike bus train plane phone computer laptop game movie film show song album video picture photo camera shirt shoe sock dress jacket hat bag box bottle cup glass plate table chair bed door window wall key pen pencil notebook desk lamp clock watch toy ball gift present ticket card letter message email text post app website page chapter story joke idea question answer problem mistake word sentence language subject course lesson exam test grade rule example reason habit skill hobby sport team club event party meeting trip vacation holiday weekend day week month year hour minute second night morning evening dollar cent mile kilometer meter pound kilo step point goal match round level episode channel account dog cat bird horse cow pig animal pet rabbit mouse lion tiger bear monkey snake apple banana orange egg sandwich burger pizza cookie potato tomato vegetable meal dish snack drink thing tool machine plan project job task choice option opinion feeling dream memory color number name line place part side type group piece flower tree plant leaf rock star cloud comment friendship relationship difference thought tip trick'.split(' ');
+const plural=n=>({child:'children',person:'people',man:'men',woman:'women',mouse:'mice',wife:'wives',leaf:'leaves',potato:'potatoes',tomato:'tomatoes'})[n]||(/(s|sh|ch|x)$/.test(n)?n+'es':/[^aeiou]y$/.test(n)?n.slice(0,-1)+'ies':n+'s');
 const SG=new Set(NOUNS),PL={};NOUNS.forEach(n=>PL[plural(n)]=n);
-const UNITS=new Set('dollars miles hours minutes weeks months years days times'.split(' '));
+const UNITS=new Set('dollars cents miles kilometers meters pounds kilos hours minutes seconds weeks months years days times'.split(' '));
+const TIMEN=new Set('day week month year night morning evening weekend hour minute'.split(' '));
+const QOF=new Set('lot lots bunch couple plenty tons dozens hundreds thousands millions all some most many both several few number'.split(' '));
+const isNum=t=>NUM.has(t)||(/^\d+$/.test(t)&&+t>1);
 const PLSUBJ=new Set(Object.keys(PL).filter(x=>!UNITS.has(x)));
-const NUM=new Set('two three four five six seven eight nine ten eleven twelve twenty thirty fifty hundred thousand many several these those both various'.split(' '));
-const ADJ=new Set('big small good bad new old other different best close little young important nice great favorite unique specific same more most long short hard easy'.split(' '));
+const NUM=new Set('two three four five six seven eight nine ten eleven twelve twenty thirty fifty hundred thousand many several these those both various few multiple numerous'.split(' '));
+const ADJ=new Set('big small good bad new old other different best close little young important nice great favorite unique specific same more most long short hard easy cute funny smart tall rich poor beautiful pretty ugly cool crazy happy sad angry nice real true whole main local famous popular strange weird quiet loud fast slow cheap expensive red blue green black white yellow brown pink purple gray older younger bigger smaller best worst first last next few several random annoying amazing interesting boring different same'.split(' '));
+const MOD=w=>ADJ.has(w)||/(ful|ous|ive|less|able|ish|ical)$/.test(w);
 const PREP=new Set('of for with about to in from on at by'.split(' '));
 const OBJV=new Set('told gave made let got sent saw met taught bought thank for to with about at of give tell show help call ask'.split(' '));
 const RULE={plural_noun:['More than one, so the noun needs -s.','two books, one of my friends'],third_person:['He, she, it or one person: the verb takes -s.','My dad works.'],no_s_plural_subj:['A plural subject takes a verb with no -s.','People think.'],no_s_base:['After I, you, we, they: no -s on the verb.','They like it.'],no_s_modal:['After can, will, to, do, does, did: no -s on the verb.','She can run. Does he know?'],be_present:['One person or thing: is. More than one: are.','He is. They are.'],be_past:['One person or thing: was. More than one: were.','She was. We were.'],have_aux:['He, she, it: has. I, you, we, they: have.','He has. They have.'],do_aux:["He, she, it: does / doesn't. Others: do / don't.","She doesn't know."],there_be:['Look at the noun after it: one = there is / was, more = there are / were.','There are two cats.']};
 
+function backOver(w,i){let j=i-1;while(j>=0&&(DET.has(w[j])||w[j]==='these'||w[j]==='those'||w[j]==='a'||MOD(w[j])))j--;return j}
+function ofQuant(w,i){const j=backOver(w,i);if(w[j]!=='of')return false;const q=w[j-1]||'';if(q==='number')return w[j-2]==='a';return QOF.has(q)}
+function nounAfter(w,j){let k=j,n=0;while(n<2&&MOD(w[k]||'')&&!SG.has(w[k]))k++,n++;return k}
 function mk(w,a,b,k,word,cat){const r=w.slice(a,b+1);r[k-a]=word;return{a,b,wrong:w.slice(a,b+1).join(' '),right:r.join(' '),cat}}
 function scan(w){
   const out=[],at=i=>w[i]||'';
@@ -371,21 +378,35 @@ function scan(w){
       }
       if(off&&toSg[v]&&['a','an','one','another'].includes(n)&&!['lot','few','couple','number','bunch','lots','total'].includes(n2))out.push(mk(w,i,i+2,i+1,toSg[v],'there_be'));
     }
-    // two book / many friend
-    if(NUM.has(t)&&!(t==='few')){
-      let j=i+1;if(ADJ.has(at(j)))j++;const n=at(j),nx=at(j+1);
-      if(SG.has(n)&&!SG.has(nx)&&!['old','long','bill','trip','note','ago'].includes(nx)&&!(t==='hundred'||t==='thousand')&&!(at(i-1)==='one'))out.push(mk(w,i,j,j,plural(n),'plural_noun'));
-    }
-    if(t==='one'&&at(i+1)==='of'){
-      let j=i+2;if(DET.has(at(j))||at(j)==='these'||at(j)==='those')j++;if(ADJ.has(at(j)))j++;
-      if(SG.has(at(j)))out.push(mk(w,i,j,j,plural(at(j)),'plural_noun'));
+    // two book / many friend / a bunch of boy / some of my friend
+    {let q=-1;
+      if(isNum(t)&&!(at(i-1)==='one')&&!(t==='hundred'||t==='thousand')&&!(t==='few'&&at(i-1)==='quite'&&false))q=i+1;
+      else if(t==='of'&&(QOF.has(p)||isNum(p))&&!(p==='number'&&at(i-2)!=='a')){q=i+1;if((['all','some','most','many','both','several','few'].includes(p)||isNum(p))&&!(DET.has(at(q))||at(q)==='these'||at(q)==='those'))q=-1;else if(DET.has(at(q))||at(q)==='these'||at(q)==='those')q++}
+      else if(t==='all'&&(['my','his','her','our','their','your','the','these','those'].includes(at(i+1))))q=i+2;
+      else if((t==='one'||t==='each'||t==='none')&&at(i+1)==='of'){q=i+2;if(DET.has(at(q))||at(q)==='these'||at(q)==='those')q++;else q=-1}
+      if(q>0){const j=nounAfter(w,q),n=at(j),nx=at(j+1);
+        if(SG.has(n)&&!SG.has(nx)&&!PL[nx]&&!['old','long','bill','trip','note','ago','later','early'].includes(nx)&&!(t==='all'&&TIMEN.has(n))&&!(p==='all'&&TIMEN.has(n)))out.push(mk(w,i,j,j,plural(n),'plural_noun'));}
     }
     if(t==='each'||t==='every'){
-      let j=i+1;if(ADJ.has(at(j)))j++;
+      let j=nounAfter(w,i+1);
       if(PL[at(j)])out.push(mk(w,i,j,j,PL[at(j)],'plural_noun'));
     }
+    // one of my friends are / each of the kids have
+    if((t==='one'||t==='each'||t==='either'||t==='neither')&&at(i+1)==='of'){
+      let j=i+2;if(DET.has(at(j))||at(j)==='these'||at(j)==='those'||at(j)==='them'||at(j)==='us')j++;
+      if(!['them','us'].includes(at(j-1)))j=nounAfter(w,j);
+      if(PL[at(j)]||['them','us'].includes(at(j-1))&&j===i+3){const k0=['them','us'].includes(at(j-1))&&j===i+3?j:j+1;let k=k0;if(ADV.has(at(k)))k++;const v=at(k);
+        const m={are:['is','be_present'],were:['was','be_past'],have:['has','have_aux'],"aren't":["isn't",'be_present'],"weren't":["wasn't",'be_past'],"haven't":["hasn't",'have_aux'],"don't":["doesn't",'do_aux'],do:['does','do_aux']}[v];
+        if(m)out.push(mk(w,i,k,k,m[0],m[1]));else if(BASE.has(v))out.push(mk(w,i,k,k,third(v),'third_person'));}
+    }
+    // the boy are / my friend were
+    if(SG.has(t)&&!KIN.has(t)&&(DET.has(p)||p==='a'||p==='an')&&!['and'].includes(at(i-2))&&!PREP.has(at(i-2))&&at(i+1)!=='and'&&!SG.has(at(i+1))){
+      let j=i+1;if(ADV.has(at(j)))j++;const v=at(j);
+      const m={are:['is','be_present'],were:['was','be_past'],"aren't":["isn't",'be_present'],"weren't":["wasn't",'be_past'],"haven't":["hasn't",'have_aux'],"don't":["doesn't",'do_aux']}[v];
+      if(m&&!(v==='were'&&['if','wish','as'].includes(at(i-2))))out.push(mk(w,i-1,j,j,m[0],m[1]));
+    }
     // people is / my friends works
-    if(PLSUBJ.has(t)&&!PREP.has(p)&&!w.slice(Math.max(0,i-4),i).some(x=>x==='one'||x==='each'||x==='every')){
+    if(PLSUBJ.has(t)&&(!PREP.has(w[backOver(w,i)]||'')||ofQuant(w,i))&&!w.slice(Math.max(0,i-4),i).some(x=>x==='one'||x==='each'||x==='every'||x==='number'&&!ofQuant(w,i))){
       let j=i+1;if(ADV.has(at(j)))j++;const v=at(j);
       const m={is:['are','be_present'],was:['were','be_past'],has:['have','have_aux'],does:['do','do_aux'],"doesn't":["don't",'do_aux'],"isn't":["aren't",'be_present'],"wasn't":["weren't",'be_past'],"hasn't":["haven't",'have_aux']}[v];
       if(m)out.push(mk(w,i,j,j,m[0],m[1]));

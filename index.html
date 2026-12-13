@@ -104,7 +104,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 5</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 6</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -118,7 +118,7 @@ a{color:var(--slate);font-weight:600}
   <div class="opts">
     <label><input type="checkbox" id="optDrill"> Drill mode: questions aim at my top mistake types</label>
     <label><input type="checkbox" id="optAuto"> Beep and vibrate when I slip</label>
-    <label><input type="checkbox" id="optSay"> Read the coach's questions aloud</label>
+    <label><input type="checkbox" id="optSay"> Coach talks out loud</label>
   </div>
   <h4>Start over</h4>
   <button class="ghost" id="reset">Reset all progress</button>
@@ -132,9 +132,10 @@ const KEY='scoach.v1';
 const OPENER="Let's get your reps in. Tell me about two people in your family. What does each of them do on a normal day, and what things do they like?";
 const $=id=>document.getElementById(id);
 const chat=$('chat');
-const blank=()=>({streak:0,tens:0,tc:0,tok:0,days:{},mistakes:{},pending:[],items:[],fix:null,queue:[],held:null,undo:null,drill:false,buzz:true,say:false,savedAt:0});
+const blank=()=>({streak:0,tens:0,tc:0,tok:0,days:{},mistakes:{},pending:[],items:[],fix:null,queue:[],held:null,undo:null,drill:false,buzz:true,say:true,v:6,savedAt:0});
 let S=blank();
 try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(blank(),JSON.parse(raw))}catch(e){}
+if((S.v||0)<6){S.say=true;S.v=6}
 let busy=false,DB=null,saveT=0,writing=false;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let D=!!SR;
 const KKEY='scoach.key',MKEY='scoach.model',API='https://generativelanguage.googleapis.com/v1beta/models';
@@ -178,7 +179,12 @@ function errText(e,what){const c=e&&e.code;
   if(c==='rate_limited')return 'You hit the free limit for this minute. Wait about a minute, then '+what+'.';
   if(c==='net')return 'No internet connection. Check it, then '+what+'.';
   return 'The check failed ('+(c||'unknown')+'). Please '+what+'.';}
-function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';speechSynthesis.speak(u)}catch(e){}}
+let VOICE=null,talking=false;
+function pickVoice(){try{const vs=speechSynthesis.getVoices();VOICE=vs.find(v=>/Google US English/.test(v.name))||vs.find(v=>v.lang==='en-US'&&/Natural|Online/.test(v.name))||vs.find(v=>v.lang==='en-US')||null}catch(e){}}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+function speak(t,cb){let fired=false;const go=()=>{if(fired)return;fired=true;talking=false;cb&&cb()};
+  if(!S.say||!('speechSynthesis' in window)){go();return}
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';if(VOICE)u.voice=VOICE;u.rate=1.05;u.onend=go;u.onerror=go;talking=true;speechSynthesis.speak(u);setTimeout(go,t.split(' ').length*480+2500)}catch(e){go()}}
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -205,6 +211,7 @@ function renderItem(it,i){
         `-s check: ${c.c} chance${c.c===1?'':'s'}, ${c.slips} slip${c.slips===1?'':'s'}, ${pct(c.c-c.slips,c.c)} · streak ${c.streak}/10`+(c.speech?' (speech error removed)':''));n.append(line)}
       break}
     case 'slip':{n=el('div','card');n.append(el('h3',null,'Fix this sentence'),el('q',null,it.sentence),el('div',null,`(${it.count} slip${it.count===1?'':'s'})`));
+      if(it.chunk){const c=el('div',null,'Say this part again: ');c.style.marginTop='6px';c.append(el('b',null,'“'+it.chunk+'”'));n.append(c)}
       if(S.fix&&S.fix.id===it.id){const row=el('div','row');
         const a=el('button','ghost','Speech error, not me');a.onclick=speechError;
         const b=el('button','ghost','Skip for now');b.onclick=skipFix;
@@ -215,6 +222,10 @@ function renderItem(it,i){
       const ol=el('ol');(it.steps||[]).forEach(s=>ol.append(el('li',null,s)));n.append(ol);break}
     case 'nat':{n=el('div','note nat');n.append(el('b',null,'Sounds very unnatural: '),document.createTextNode(`“${it.quote}” → a native would say “${it.better}”.`));break}
     case 'remind':n=el('div','note remind',it.text);break;
+    case 'unsure':{n=el('div','note nat');n.append(el('b',null,'Quick question: '),document.createTextNode(it.question+' (“'+it.quote+'”)'));
+      if(!it.done){const row=el('div','row');row.style.marginTop='8px';const a=el('button','ghost','Yes, it\u2019s correct'),b=el('button','ghost','No, it was a slip');
+        a.onclick=()=>{it.done=1;save();renderChat()};b.onclick=()=>{it.done=1;unsureSlip(it)};row.append(a,b);n.append(row)}
+      break}
     case 'ten':n=el('div','ten',`10/10! Ten clean, 10+ chance messages in a row. Next grammar target to consider: ${TARGET.next}.`);break;
     case 'err':n=el('div','note',it.text);break;
     default:return;
@@ -266,13 +277,15 @@ NEW LEARNER MESSAGE (speech-to-text):
 Do two jobs.
 JOB 1, CHECK: list every chance in the new message, in order. For each slip, group by the sentence it is in.
 Also flag naturalness ONLY when a phrase is so unnatural a native speaker would struggle or wince. If it is understandable, do NOT flag it. Usually this list is empty. Never flag grammar outside the target as a slip.
-JOB 2, REPLY as the coach partner: one short, warm reaction to what they said (max 1 sentence, no grammar talk), then ONE question built to force many target forms in their answer: third-person singular subjects (a friend, their boss, a city), plural nouns, there is/are/was/were, has/have, does/do, comparisons of groups, habits of other people. Ask for 3 or 4 sentences. Under 45 words total. Vary topics.
+If a possible slip could also be correct (a name, a title, unclear speech), do NOT put it in slips: put it in "unsure" with a short yes/no question, e.g. "Is Diaries the name of a show?".
+JOB 2, REPLY like a friend in a real-life conversation: react naturally to what they said with real interest (a short opinion or a quick follow-up, max 1 sentence, no grammar talk), then ONE question. You choose the topics; move to a new everyday topic every few turns. The question must force many target forms in their answer: third-person singular subjects (a friend, their boss, a city), plural nouns, there is/are/was/were, has/have, does/do, comparisons of groups, habits of other people. Ask for 3 or 4 sentences. Under 45 words total. Vary topics.
 If the message gave fewer than 5 chances because the learner drifted (talked mostly with I/you, past tense with no helpers, or went off topic), set offTarget true and start the reply with one friendly line asking them to put reps on he/she/it and plural subjects.${drill}
 
 Return ONLY JSON:
 {"chances":[{"text":"my dad works","cat":"third_person","ok":true}],
 "slips":[{"sentence":"exact sentence as they said it","count":1,"corrected":"the full corrected sentence","items":[{"wrong":"she like","right":"she likes","cat":"third_person"}],"steps":["Find the subject: ...","Rule: ...","Example: ..."]}],
 "unnatural":[{"quote":"...","better":"..."}],
+"unsure":[{"quote":"Diaries is so funny","question":"Is Diaries the name of a show?","wrong":"Diaries is","right":"Diaries are","cat":"be_present"}],
 "offTarget":false,
 "reply":"..."}
 "count" = number of slips in that sentence. "steps" = 2 or 3 very short steps that explain the fix, the last one an example.`;
@@ -284,7 +297,7 @@ Original sentence with -s slips: "${f.sentence}"
 A correct version: "${f.corrected}"
 The learner's new attempt (speech-to-text): "${text}"
 
-Is the attempt free of -s ending and agreement slips, with every original slip fixed? Other words may differ. Ignore punctuation, capitals, other grammar and obvious voice-to-text noise. Return ONLY JSON: {"ok":true}`;
+Is the attempt free of -s ending and agreement slips, with every original slip fixed? The learner may repeat only the corrected part, not the whole sentence; that is fine. Other words may differ. Ignore punctuation, capitals, other grammar and obvious voice-to-text noise. Return ONLY JSON: {"ok":true}`;
 }
 
 /* ---------- instant on-phone -s checker ---------- */
@@ -409,28 +422,44 @@ function interrupt(h,raw,voice){
   const f={id:'L'+Date.now(),sentence:raw,corrected:cap(corr.join(' '))+'.',count:1,steps:stepsFor(h),items:[{wrong:h.wrong,right:h.right,cat:h.cat}],tries:0,local:true,h,voice};
   localSlips.push(f);logMistake(f.items[0]);
   S.fix=f;mode='fix';buzz(false);
-  add({type:'slip',id:f.id,sentence:raw,count:1});renderChat();
-  setStatus('Stop! Say that sentence again, fixed.',true);
-  if(voice)listen(350);
-  save();
+  f.chunk=h.wrong;add({type:'slip',id:f.id,sentence:raw,count:1,chunk:h.wrong});renderChat();
+  setStatus('Stop! Say the part in bold again, fixed.',true);save();
+  speak('Stop. '+h.wrong+'. Say that again.',()=>{if(voice&&S.fix===f)listen(100)});
 }
 // check a retry of a phone-found slip; returns 'ok', 'bad' or '' (not sure yet)
-function judgeLocal(f,stable,all,isEnd){
-  const words=isEnd?all:stable;
-  const hits=scan(words).filter(h=>isEnd||h.b<words.length-1);
-  if(hits.length||findSeq(words,f.h.wrong.split(' '))>=0&&(isEnd||findSeq(words,f.h.wrong.split(' '))+f.h.wrong.split(' ').length<words.length))return 'bad';
-  if(findSeq(words,f.h.right.split(' '))>=0)return 'ok';
-  if(isEnd&&all.length>=3)return 'ok';
+function judgeFix(f,stable,all,isEnd,fin){
+  const words=isEnd?all:stable,late=isEnd||fin;
+  if(scan(words).filter(h=>late||h.b<words.length-1).length)return 'bad';
+  const wr=(f.items||[]).map(m=>toks(m.wrong||'')).filter(x=>x.length),rt=(f.items||[]).map(m=>toks(m.right||'')).filter(x=>x.length);
+  if(wr.some(x=>{const i=findSeq(words,x);return i>=0&&(late||i+x.length<words.length)}))return 'bad';
+  if(rt.length&&rt.every(x=>findSeq(words,x)>=0))return 'ok';
+  if(isEnd&&words.length)return f.local?'unclear':'ask';
   return '';
+}
+function judged(v,raw,cont){
+  const f=S.fix;
+  if(v==='ok'||v==='bad'){endFix(v==='ok',raw,cont);return}
+  if(v==='ask'){geminiFix(raw,cont);return}
+  f.unclear=(f.unclear||0)+1;
+  if(f.unclear>2){f.tries=Math.max(f.tries,1);endFix(false,raw,cont);return}
+  add({type:'err',text:'I didn\u2019t hear “'+(f.chunk||f.sentence)+'” in that. Say just that part again.'});
+  speak('Say just: '+(f.chunk||'that sentence')+', fixed.',()=>{if(cont&&S.fix===f)listen(100)});
+}
+function unsureSlip(it){
+  const m={wrong:it.wrong||it.quote,right:it.right||'',cat:it.cat};logMistake(m);
+  if(S.fix||busy){S.pending.push({sentence:it.quote,corrected:'',count:1,steps:[],items:[m],id:'u'+Date.now()});add({type:'err',text:'Saved to your fix list in Progress.'});return}
+  stopListen();S.fix={id:'u'+Date.now(),sentence:it.quote,corrected:it.quote.replace(m.wrong,m.right),count:1,steps:RULE[m.cat]?[RULE[m.cat][0],'Example: '+RULE[m.cat][1]]:[],items:[m],tries:0,chunk:m.wrong};mode='fix';
+  add({type:'slip',id:S.fix.id,sentence:it.quote,count:1,chunk:m.wrong});speak('Say that again: '+m.wrong,()=>{if(SR&&S.fix)listen(100)});
 }
 function endFix(ok,text,cont){
   const f=S.fix;if(!f)return;
   add({type:'me',text,fix:true});
-  if(ok){add({type:'try',ok:true});buzz(true);(f.items||[]).forEach(m=>{const k=mKey(m);if(S.mistakes[k])S.mistakes[k].fixed++})}
-  else{f.tries++;buzz(false);
-    if(f.tries<2){add({type:'try',ok:false,again:true});save();if(cont)listen(300);else idleStatus();return}
-    add({type:'answer',corrected:f.corrected,steps:f.steps});}
-  afterFix(cont);
+  if(ok){add({type:'try',ok:true});buzz(true);(f.items||[]).forEach(m=>{const k=mKey(m);if(S.mistakes[k])S.mistakes[k].fixed++});afterFix(cont);return}
+  f.tries++;buzz(false);
+  if(f.tries<2){add({type:'try',ok:false,again:true});save();idleStatus();speak('Not yet. Try once more.',()=>{if(cont&&S.fix===f)listen(100)});return}
+  add({type:'answer',corrected:f.corrected,steps:f.steps});
+  const it=(f.items||[])[0],rl=it&&RULE[it.cat];
+  speak((it&&it.right?'It\u2019s: '+it.right+'. ':'')+(rl?rl[0]:''),()=>afterFix(cont));
 }
 function afterFix(cont){
   const f=S.fix;S.fix=null;
@@ -470,6 +499,7 @@ function apply(r,ls){
   if(meIdx>=0)S.items[meIdx].check={c:nc,slips:nSlip,streak:S.streak};
   renderChat();renderStats();
   (Array.isArray(r.unnatural)?r.unnatural:[]).slice(0,2).forEach(u=>u&&u.quote&&add({type:'nat',quote:u.quote,better:u.better||''}));
+  (Array.isArray(r.unsure)?r.unsure:[]).slice(0,2).forEach(u=>u&&u.quote&&u.question&&add({type:'unsure',quote:String(u.quote),question:String(u.question),wrong:String(u.wrong||''),right:String(u.right||''),cat:CATS[u.cat]?u.cat:'third_person'}));
   if(S.streak>=10){S.tens++;S.streak=0;add({type:'ten'});renderStats()}
   const reply=String(r.reply||'Tell me more. What does your best friend do on weekends?');
   if(extra.length){
@@ -482,11 +512,13 @@ function apply(r,ls){
   }
   save();
 }
-function coach(text){add({type:'ai',text});if(S.say)speak(text);idleStatus()}
+function coach(text){add({type:'ai',text});idleStatus();speak(text,()=>{if(SR&&mode==='talk'&&!busy&&!S.fix&&!want&&document.visibilityState==='visible')listen(100)})}
 // slips that only Gemini found, after the answer
 function nextFix(){
   S.fix=S.queue.shift()||null;
-  if(S.fix){mode='fix';add({type:'slip',id:S.fix.id,sentence:S.fix.sentence,count:S.fix.count});buzz(false);setStatus('Gemini found one more. Say that sentence again, fixed.',true);if(SR)listen(400)}
+  if(S.fix){mode='fix';const f=S.fix;f.chunk=(f.items||[]).map(m=>m.wrong).filter(Boolean).join(' … ')||'';
+    add({type:'slip',id:f.id,sentence:f.sentence,count:f.count,chunk:f.chunk});buzz(false);setStatus('One more slip. Say the part in bold again, fixed.',true);
+    speak('One more. '+(f.chunk||f.sentence)+'. Say that again.',()=>{if(SR&&S.fix===f)listen(100)})}
   else{mode='talk';const h=S.held;S.held=null;S.undo=null;
     if(h)coach(h);else{const last=[...S.items].reverse().find(i=>i.type==='ai');coach(last?'Back to our talk. '+last.text:OPENER)}}
   renderChat();save();
@@ -566,42 +598,35 @@ function startRec(){
     for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=' '+x[0].transcript;else mid+=' '+x[0].transcript}
     sess=(fin+' '+mid).trim();const shown=(done+' '+sess).trim();$('live').textContent=shown;
     const stable=toks(done+' '+fin).concat(toks(mid).slice(0,-1));
-    if(heard(stable,toks(shown),false))return;
+    if(heard(stable,toks(shown),false,!mid.trim()))return;
     clearTimeout(fixT);
     if(mode==='fix')fixT=setTimeout(()=>{if(mode==='fix'&&want&&rec===r){const a=toks((done+' '+sess).trim());if(a.length)heard(a,a,true)}},1300)};
   r.onerror=e=>{if(r!==rec)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;setStatus('The mic is blocked. Allow it in Chrome\'s site settings, or type.');$('kbd').classList.add('show')}};
   r.onend=()=>{if(r!==rec)return;done=(done+' '+sess).trim();sess='';
     if(finishing){finishing=false;want=false;listening=false;rec=null;micUI();const t=done;done='';$('live').textContent='';tapped(t);return}
     if(want){const w=toks(done);if(heard(w,w,isAndroid))return;
-      if(rec===r&&want){try{r.start();return}catch(e){rec=null;setTimeout(()=>{if(want&&!rec)startRec()},150);return}}}
+      if(rec===r&&want){rec=null;setTimeout(()=>{if(want&&!rec)startRec()},30);return}}
     listening=false;if(rec===r)rec=null;micUI()};
   try{r.start()}catch(e){rec=null;want=false;micUI();setStatus('Could not start the mic. Tap to try again.')}
 }
 // called on every bit of speech; returns true if it took over
-function heard(stable,all,isEnd){
+function heard(stable,all,isEnd,fin){
   if(busy)return false;
   if(mode==='talk'){
-    const hits=scan(isEnd?all:stable).filter(h=>isEnd||h.b<stable.length-1);
+    const hits=scan(isEnd?all:stable).filter(h=>isEnd||fin||h.b<stable.length-1);
     if(hits.length){const raw=(done+' '+sess).trim();stopListen();interrupt(hits[0],raw,true);return true}
     return false;
   }
   const f=S.fix;if(!f)return false;
   const raw=(done+' '+sess).trim();
-  if(f.local){const v=judgeLocal(f,stable,all,isEnd);if(v){stopListen();endFix(v==='ok',raw,true);return true}return false}
-  const words=isEnd?all:stable,hits=scan(words).filter(h=>isEnd||h.b<words.length-1);
-  if(hits.length){stopListen();endFix(false,raw,true);return true}
-  const rights=(f.items||[]).map(m=>toks(m.right||'')).filter(x=>x.length);
-  if(rights.length&&rights.every(x=>findSeq(words,x)>=0)){stopListen();endFix(true,raw,true);return true}
-  if(isEnd&&all.length){stopListen();geminiFix(raw,true);return true}
-  return false;
+  const v=judgeFix(f,stable,all,isEnd,fin);if(!v)return false;
+  stopListen();judged(v,raw,true);return true;
 }
 // the mic was tapped to finish
 function tapped(t){
   if(mode==='fix'&&S.fix){
     if(!t.trim()){idleStatus();return}
-    const w=toks(t);
-    if(S.fix.local){endFix(judgeLocal(S.fix,w,w,true)==='ok',t,false);return}
-    if(scan(w).length)endFix(false,t,false);else geminiFix(t,false);return;
+    const w=toks(t);judged(judgeFix(S.fix,w,w,true),t,false);return;
   }
   const w=toks(t),hits=scan(w);
   if(hits.length){interrupt(hits[0],t,false);return}
@@ -615,9 +640,11 @@ mic.onclick=()=>{
     else{const t=(done+' '+sess).trim();stopListen();tapped(t)}
     return}
   if(busy)return;
-  try{speechSynthesis.cancel()}catch(e){}
+  try{speechSynthesis.cancel()}catch(e){}talking=false;
   done='';sess='';want=true;micUI();startRec();
 };
+setInterval(()=>{if(want&&!rec&&!busy&&!talking&&document.visibilityState==='visible')startRec()},1500);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&want&&!rec)startRec()});
 $('kbdBtn').onclick=()=>{$('kbd').classList.toggle('show');if($('kbd').classList.contains('show'))$('txt').focus()};
 $('kbd').onsubmit=e=>{e.preventDefault();const t=$('txt').value.trim();$('txt').value='';if(!t||busy)return;stopListen();tapped(t)};
 function sayIcon(){$('sayBtn').style.color=S.say?'var(--red)':'';$('sayBtn').setAttribute('aria-pressed',S.say)}

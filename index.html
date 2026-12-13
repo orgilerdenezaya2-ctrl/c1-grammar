@@ -92,7 +92,7 @@ a{color:var(--slate);font-weight:600}
 </header>
 <main id="chat" aria-live="polite"></main>
 <footer>
-  <div id="status">Tap the mic and answer out loud.</div>
+  <div id="status">Tap the mic and answer. I stop you the moment you slip.</div>
   <div id="live"></div>
   <div class="controls">
     <button class="icon" id="kbdBtn" aria-label="Type instead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></button>
@@ -117,7 +117,7 @@ a{color:var(--slate);font-weight:600}
   <h4>Practice</h4>
   <div class="opts">
     <label><input type="checkbox" id="optDrill"> Drill mode: questions aim at my top mistake types</label>
-    <label><input type="checkbox" id="optAuto"> Check automatically when I stop talking</label>
+    <label><input type="checkbox" id="optAuto"> Beep and vibrate when I slip</label>
     <label><input type="checkbox" id="optSay"> Read the coach's questions aloud</label>
   </div>
   <h4>Start over</h4>
@@ -132,7 +132,7 @@ const KEY='scoach.v1';
 const OPENER="Let's get your reps in. Tell me about two people in your family. What does each of them do on a normal day, and what things do they like?";
 const $=id=>document.getElementById(id);
 const chat=$('chat');
-const blank=()=>({streak:0,tens:0,tc:0,tok:0,days:{},mistakes:{},pending:[],items:[],fix:null,queue:[],held:null,undo:null,drill:false,auto:true,say:false,savedAt:0});
+const blank=()=>({streak:0,tens:0,tc:0,tok:0,days:{},mistakes:{},pending:[],items:[],fix:null,queue:[],held:null,undo:null,drill:false,buzz:true,say:false,savedAt:0});
 let S=blank();
 try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(blank(),JSON.parse(raw))}catch(e){}
 let busy=false,DB=null,saveT=0,writing=false;
@@ -208,7 +208,7 @@ function renderItem(it,i){
       if(S.fix&&S.fix.id===it.id){const row=el('div','row');
         const a=el('button','ghost','Speech error, not me');a.onclick=speechError;
         const b=el('button','ghost','Skip for now');b.onclick=skipFix;
-        if(S.fix.fromMsg)row.append(a);row.append(b);n.append(row)}
+        row.append(a,b);n.append(row)}
       break}
     case 'try':n=el('div','note',null);n.append(el('span',it.ok?'good':'bad',it.ok?'✅ Fixed.':'❌'));if(!it.ok&&it.again)n.append(' Say it once more.');break;
     case 'answer':{n=el('div','note');n.append(el('div','bad','❌ Here is the correct sentence:'),el('div','answer',it.corrected));
@@ -231,7 +231,7 @@ function setStatus(t,fix){const s=$('status');s.textContent=t;s.className=fix?'f
 function idleStatus(){
   if(busy)return;
   if(S.fix)setStatus('Say the whole sentence again, fixed.',true);
-  else setStatus(D?'Tap the mic and answer out loud.':'Type your answer, or use your keyboard\'s mic.');
+  else setStatus(D?'Tap the mic and answer. I stop you the moment you slip.':'Type your answer, or use your keyboard\'s mic.');
 }
 function setBusy(b,t){busy=b;$('mic').disabled=b;if(b){setStatus('');$('status').append(el('span','dots',t||'Checking'))}else idleStatus()}
 
@@ -285,47 +285,191 @@ The learner's new attempt (speech-to-text): "${text}"
 Is the attempt free of -s ending and agreement slips, with every original slip fixed? Other words may differ. Ignore punctuation, capitals, other grammar and obvious voice-to-text noise. Return ONLY JSON: {"ok":true}`;
 }
 
+/* ---------- instant on-phone -s checker ---------- */
+const toks=s=>String(s).toLowerCase().replace(/[’`]/g,"'").replace(/[^a-z' ]+/g,' ').split(/\s+/).filter(Boolean);
+const third=v=>v==='have'?'has':v==='do'?'does':v==='go'?'goes':/(s|sh|ch|x|z|o)$/.test(v)?v+'es':/[^aeiou]y$/.test(v)?v.slice(0,-1)+'ies':v+'s';
+const BASEV='like want need work live go do have say think know make take get play study watch love hate eat drink use try feel look come write speak talk help teach run cook wake sleep spend buy prefer enjoy seem mean start finish keep tell call drive walk listen believe understand remember forget wear miss move stay leave pay send learn sing dance swim travel visit agree hope wish carry fly cry worry own earn smoke stand sit win lose care become give bring'.split(' ');
+const BASE=new Set(BASEV),S3={};BASEV.forEach(v=>S3[third(v)]=v);
+const TO_OK=new Set('likes goes has does makes takes gets says wants lives comes knows thinks tries watches studies teaches eats writes speaks tells feels seems becomes gives brings buys spends prefers enjoys believes understands remembers forgets learns sleeps wakes'.split(' '));
+const ADV=new Set('always usually often never sometimes really also just still only rarely normally generally actually even probably definitely not mostly totally'.split(' '));
+const KIN=new Set('mom mother dad father brother sister friend boss wife husband son daughter teacher uncle aunt cousin grandma grandmother grandpa grandfather girlfriend boyfriend roommate neighbor family baby partner coworker colleague'.split(' '));
+const DET=new Set('my his her our their your the this that'.split(' '));
+const BLOCK=new Set("does did do can could will would should must might may let make makes made help helps helped see saw watch hear heard have had has and or than doesn't didn't don't can't won't".split(' '));
+const MODAL=new Set("can could will would should must might may cannot can't won't wouldn't shouldn't couldn't gonna wanna does did doesn't didn't don't do".split(' '));
+const INV=new Set("does did do can will would should could doesn't didn't don't can't won't".split(' '));
+const PRON=new Set('he she it you we they i'.split(' '));
+const NOUNS='book friend person child kid brother sister car city country language game movie song student class job idea place day year hour minute week month dollar mile page room house dog cat cup problem question mistake word sentence teacher apple phone picture photo video hobby sport team player thing time parent cousin coworker colleague girl boy guy rule example reason story store shop restaurant meal dish ticket man woman habit skill subject course lesson'.split(' ');
+const plural=n=>({child:'children',person:'people',man:'men',woman:'women'})[n]||(/(s|sh|ch|x)$/.test(n)?n+'es':/[^aeiou]y$/.test(n)?n.slice(0,-1)+'ies':n+'s');
+const SG=new Set(NOUNS),PL={};NOUNS.forEach(n=>PL[plural(n)]=n);
+const UNITS=new Set('dollars miles hours minutes weeks months years days times'.split(' '));
+const PLSUBJ=new Set(Object.keys(PL).filter(x=>!UNITS.has(x)));
+const NUM=new Set('two three four five six seven eight nine ten eleven twelve twenty thirty fifty hundred thousand many several these those both various'.split(' '));
+const ADJ=new Set('big small good bad new old other different best close little young important nice great favorite unique specific same more most long short hard easy'.split(' '));
+const PREP=new Set('of for with about to in from on at by'.split(' '));
+const OBJV=new Set('told gave made let got sent saw met taught bought thank for to with about at of give tell show help call ask'.split(' '));
+const RULE={plural_noun:['More than one, so the noun needs -s.','two books, one of my friends'],third_person:['He, she, it or one person: the verb takes -s.','My dad works.'],no_s_plural_subj:['A plural subject takes a verb with no -s.','People think.'],no_s_base:['After I, you, we, they: no -s on the verb.','They like it.'],no_s_modal:['After can, will, to, do, does, did: no -s on the verb.','She can run. Does he know?'],be_present:['One person or thing: is. More than one: are.','He is. They are.'],be_past:['One person or thing: was. More than one: were.','She was. We were.'],have_aux:['He, she, it: has. I, you, we, they: have.','He has. They have.'],do_aux:["He, she, it: does / doesn't. Others: do / don't.","She doesn't know."],there_be:['Look at the noun after it: one = there is / was, more = there are / were.','There are two cats.']};
+
+function mk(w,a,b,k,word,cat){const r=w.slice(a,b+1);r[k-a]=word;return{a,b,wrong:w.slice(a,b+1).join(' '),right:r.join(' '),cat}}
+function scan(w){
+  const out=[],at=i=>w[i]||'';
+  for(let i=0;i<w.length;i++){
+    const t=w[i],p=at(i-1);
+    // he / she / my dad + verb
+    let s0=-1;
+    if((t==='he'||t==='she')&&!BLOCK.has(p))s0=i;
+    else if(KIN.has(t)&&DET.has(p)&&!BLOCK.has(at(i-2))&&!PREP.has(at(i-2))&&at(i+1)!=='and')s0=i-1;
+    else if(t==='it'&&!BLOCK.has(p)&&!BASE.has(p)&&!S3[p]&&!/ed$/.test(p)&&!OBJV.has(p)&&["have","don't","haven't"].includes(at(i+1)))s0=i;
+    if(s0>=0){
+      let j=i+1;if(ADV.has(at(j))&&t!=='it')j++;const v=at(j);
+      const fix={"don't":["doesn't",'do_aux'],are:['is','be_present'],"aren't":["isn't",'be_present'],"weren't":["wasn't",'be_past'],"haven't":["hasn't",'have_aux'],have:['has','have_aux'],do:['does','do_aux']}[v];
+      if(fix)out.push(mk(w,s0,j,j,fix[0],fix[1]));
+      else if(v==='were'&&!['if','wish','though','as'].includes(at(s0-1)))out.push(mk(w,s0,j,j,'was','be_past'));
+      else if(BASE.has(v)&&t!=='it')out.push(mk(w,s0,j,j,third(v),'third_person'));
+    }
+    // I / you / we / they + verb
+    if(['i','you','we','they'].includes(t)&&!(t==='you'&&(BASE.has(p)||S3[p]||/ed$/.test(p)||OBJV.has(p)))){
+      let j=i+1;if(ADV.has(at(j)))j++;const v=at(j);
+      if(S3[v])out.push(mk(w,i,j,j,S3[v],v==='has'?'have_aux':v==='does'?'do_aux':'no_s_base'));
+      else if(v==='is')out.push(mk(w,i,j,j,t==='i'?'am':'are','be_present'));
+      else if(v==="isn't")out.push(mk(w,i,j,j,t==='i'?'am not':"aren't",'be_present'));
+      else if(v==='was'&&t!=='i')out.push(mk(w,i,j,j,'were','be_past'));
+      else if(v==="wasn't"&&t!=='i')out.push(mk(w,i,j,j,"weren't",'be_past'));
+      else if(v==="doesn't")out.push(mk(w,i,j,j,"don't",'do_aux'));
+      else if(v==="hasn't")out.push(mk(w,i,j,j,"haven't",'have_aux'));
+    }
+    // can / will / does + verb-s
+    if(MODAL.has(t)){
+      let j=i+1;if(ADV.has(at(j)))j++;
+      if(PRON.has(at(j))&&INV.has(t))j++;
+      if(S3[at(j)])out.push(mk(w,i,j,j,S3[at(j)],'no_s_modal'));
+    }
+    if(t==='to'&&TO_OK.has(at(i+1)))out.push(mk(w,i,i+1,i+1,S3[at(i+1)],'no_s_modal'));
+    // there is / are
+    if(t==='there'||t==="there's"){
+      const off=t==='there'?1:0,v=t==='there'?at(i+1):'is',n=at(i+1+off),n2=at(i+2+off);
+      const toPl={is:'are',was:'were',"isn't":"aren't","wasn't":"weren't"},toSg={are:'is',were:'was',"aren't":"isn't","weren't":"wasn't"};
+      if(toPl[v]&&NUM.has(n)&&!['these','those','both','various'].includes(n)){
+        if(off)out.push(mk(w,i,i+2,i+1,toPl[v],'there_be'));else{const r=mk(w,i,i+1,i,"there are",'there_be');out.push(r)}
+      }
+      if(off&&toSg[v]&&['a','an','one','another'].includes(n)&&!['lot','few','couple','number','bunch','lots','total'].includes(n2))out.push(mk(w,i,i+2,i+1,toSg[v],'there_be'));
+    }
+    // two book / many friend
+    if(NUM.has(t)&&!(t==='few')){
+      let j=i+1;if(ADJ.has(at(j)))j++;const n=at(j),nx=at(j+1);
+      if(SG.has(n)&&!SG.has(nx)&&!['old','long','bill','trip','note','ago'].includes(nx)&&!(t==='hundred'||t==='thousand')&&!(at(i-1)==='one'))out.push(mk(w,i,j,j,plural(n),'plural_noun'));
+    }
+    if(t==='one'&&at(i+1)==='of'){
+      let j=i+2;if(DET.has(at(j))||at(j)==='these'||at(j)==='those')j++;if(ADJ.has(at(j)))j++;
+      if(SG.has(at(j)))out.push(mk(w,i,j,j,plural(at(j)),'plural_noun'));
+    }
+    if(t==='each'||t==='every'){
+      let j=i+1;if(ADJ.has(at(j)))j++;
+      if(PL[at(j)])out.push(mk(w,i,j,j,PL[at(j)],'plural_noun'));
+    }
+    // people is / my friends works
+    if(PLSUBJ.has(t)&&!PREP.has(p)&&!w.slice(Math.max(0,i-4),i).some(x=>x==='one'||x==='each'||x==='every')){
+      let j=i+1;if(ADV.has(at(j)))j++;const v=at(j);
+      const m={is:['are','be_present'],was:['were','be_past'],has:['have','have_aux'],does:['do','do_aux'],"doesn't":["don't",'do_aux'],"isn't":["aren't",'be_present'],"wasn't":["weren't",'be_past'],"hasn't":["haven't",'have_aux']}[v];
+      if(m)out.push(mk(w,i,j,j,m[0],m[1]));
+      else if(S3[v])out.push(mk(w,i,j,j,S3[v],'no_s_plural_subj'));
+    }
+  }
+  const seen=new Set();return out.filter(h=>{const k=h.a+':'+h.b;if(seen.has(k))return false;seen.add(k);return true}).sort((x,y)=>x.b-y.b);
+}
+function findSeq(w,s,from){for(let i=Math.max(0,from||0);i<=w.length-s.length;i++){if(s.every((x,k)=>w[i+k]===x))return i}if(from)return findSeq(w,s,0);return -1}
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function stepsFor(h){return[`Look at “${h.wrong}”.`,RULE[h.cat][0],'Example: '+RULE[h.cat][1]]}
+function mKey(m){return (CATS[m.cat]?m.cat:'third_person')+'|'+String(m.wrong).toLowerCase()+'|'+String(m.right||'').toLowerCase()}
+function logMistake(m,d){if(!m||!m.wrong)return;const cat=CATS[m.cat]?m.cat:'third_person',k=mKey(m);
+  const o=S.mistakes[k]||(S.mistakes[k]={cat,wrong:m.wrong,right:m.right||'',count:0,fixed:0,last:''});o.count+=d||1;o.last=today();
+  if(o.count<=0)delete S.mistakes[k];
+  const keys=Object.keys(S.mistakes);if(keys.length>300)keys.sort((a,b)=>S.mistakes[a].last<S.mistakes[b].last?-1:1).slice(0,keys.length-300).forEach(k=>delete S.mistakes[k])}
+
+let AC=null;
+function buzz(good){if(!S.buzz)return;
+  try{navigator.vibrate&&navigator.vibrate(good?60:[140,70,140])}catch(e){}
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain(),t0=AC.currentTime;
+    o.type=good?'sine':'square';o.frequency.value=good?880:200;g.gain.setValueAtTime(.12,t0);g.gain.exponentialRampToValueAtTime(.001,t0+(good?.18:.35));
+    o.connect(g);g.connect(AC.destination);o.start(t0);o.stop(t0+.4)}catch(e){}}
+
 /* ---------- core flow ---------- */
 function topCats(n){const t={};Object.values(S.mistakes).forEach(m=>t[m.cat]=(t[m.cat]||0)+m.count);return Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,n)}
+let mode='talk',msgParts=[],localSlips=[];
 
-async function send(text){
-  text=text.trim();if(!text||busy)return;
-  if(!apiKey){add({type:'err',text:errText({code:'no_key'})});return}
-  add({type:'me',text});
-  if(S.fix)return checkFix(text);
-  setBusy(true,'Checking');
-  let r;
-  try{r=await ask(analyzePrompt(text))}
-  catch(e){setBusy(false);S.items.pop();renderChat();add({type:'err',text:errText(e,'say it again')});return}
-  setBusy(false);
-  apply(r||{});
+// a slip found on the phone, mid-sentence
+function interrupt(h,raw,voice){
+  const ws=toks(raw),corr=ws.slice(),idx=findSeq(ws,h.wrong.split(' '),h.a);
+  if(idx>=0)corr.splice(idx,h.b-h.a+1,...h.right.split(' '));
+  msgParts.push(raw);add({type:'me',text:raw});
+  const f={id:'L'+Date.now(),sentence:raw,corrected:cap(corr.join(' '))+'.',count:1,steps:stepsFor(h),items:[{wrong:h.wrong,right:h.right,cat:h.cat}],tries:0,local:true,h,voice};
+  localSlips.push(f);logMistake(f.items[0]);
+  S.fix=f;mode='fix';buzz(false);
+  add({type:'slip',id:f.id,sentence:raw,count:1});renderChat();
+  setStatus('Stop! Say that sentence again, fixed.',true);
+  if(voice)listen(350);
+  save();
 }
-
-function apply(r){
+// check a retry of a phone-found slip; returns 'ok', 'bad' or '' (not sure yet)
+function judgeLocal(f,stable,all,isEnd){
+  const words=isEnd?all:stable;
+  const hits=scan(words).filter(h=>isEnd||h.b<words.length-1);
+  if(hits.length||findSeq(words,f.h.wrong.split(' '))>=0&&(isEnd||findSeq(words,f.h.wrong.split(' '))+f.h.wrong.split(' ').length<words.length))return 'bad';
+  if(findSeq(words,f.h.right.split(' '))>=0)return 'ok';
+  if(isEnd&&all.length>=3)return 'ok';
+  return '';
+}
+function endFix(ok,text,cont){
+  const f=S.fix;if(!f)return;
+  add({type:'me',text,fix:true});
+  if(ok){add({type:'try',ok:true});buzz(true);(f.items||[]).forEach(m=>{const k=mKey(m);if(S.mistakes[k])S.mistakes[k].fixed++})}
+  else{f.tries++;buzz(false);
+    if(f.tries<2){add({type:'try',ok:false,again:true});save();if(cont)listen(300);else idleStatus();return}
+    add({type:'answer',corrected:f.corrected,steps:f.steps});}
+  afterFix(cont);
+}
+function afterFix(cont){
+  const f=S.fix;S.fix=null;
+  if(f&&f.local){mode='talk';renderChat();save();
+    if(cont){setStatus('Keep going. Tap the mic when you finish your answer.');listen(300)}
+    else finishMessage('');
+    return}
+  nextFix();
+}
+function finishMessage(last){
+  if(last){msgParts.push(last);add({type:'me',text:last})}
+  const full=msgParts.join(' ').trim(),ls=localSlips;msgParts=[];localSlips=[];
+  if(!full){idleStatus();return}
+  analyze(full,ls);
+}
+async function analyze(text,ls){
+  if(!apiKey){add({type:'err',text:errText({code:'no_key'})});return}
+  setBusy(true,'Coach is thinking');
+  let r;try{r=await ask(analyzePrompt(text))}
+  catch(e){setBusy(false);add({type:'err',text:errText(e,'tap the mic and answer again')});return}
+  setBusy(false);apply(r||{},ls||[]);
+}
+function apply(r,ls){
   const ch=Array.isArray(r.chances)?r.chances:[];
   const slips=(Array.isArray(r.slips)?r.slips:[]).filter(s=>s&&s.sentence);
-  const c=ch.length;
-  let nSlip=Math.max(ch.filter(x=>!x.ok).length,slips.reduce((a,s)=>a+(+s.count||1),0));
-  S.undo={streak:S.streak,tens:S.tens,tc:S.tc,tok:S.tok,days:JSON.parse(JSON.stringify(S.days)),mistakes:JSON.parse(JSON.stringify(S.mistakes)),c,idx:S.items.length-1};
+  const caught=new Set(ls.map(s=>s.h.wrong));
+  const isCaught=s=>(s.items||[]).length>0&&(s.items||[]).every(m=>[...caught].some(c=>toks(m.wrong).join(' ').includes(c)||c.includes(toks(m.wrong).join(' '))));
+  const extra=slips.filter(s=>!isCaught(s));
+  const c=ch.length,gSlip=Math.max(ch.filter(x=>!x.ok).length,slips.reduce((a,s)=>a+(+s.count||1),0));
+  const nSlip=Math.max(gSlip,ls.length+extra.reduce((a,s)=>a+(+s.count||1),0)),nc=Math.max(c,nSlip);
+  let meIdx=-1;S.items.forEach((it,i)=>{if(it.type==='me'&&!it.fix)meIdx=i});
+  S.undo={streak:S.streak,tens:S.tens,tc:S.tc,tok:S.tok,days:JSON.parse(JSON.stringify(S.days)),mistakes:JSON.parse(JSON.stringify(S.mistakes)),c:nc,local:ls.length,idx:meIdx};
   const day=S.days[today()]||(S.days[today()]={c:0,ok:0,m:0});
-  const nc=Math.max(c,nSlip);
   S.tc+=nc;S.tok+=nc-nSlip;day.c+=nc;day.ok+=nc-nSlip;day.m++;
   if(nSlip)S.streak=0;else if(c>=10)S.streak++;
-  slips.forEach(s=>(s.items||[]).forEach(m=>{
-    if(!m||!m.wrong)return;const cat=CATS[m.cat]?m.cat:'third_person';
-    const k=cat+'|'+String(m.wrong).toLowerCase()+'|'+String(m.right||'').toLowerCase();
-    const o=S.mistakes[k]||(S.mistakes[k]={cat,wrong:m.wrong,right:m.right||'',count:0,fixed:0,last:''});
-    o.count++;o.last=today();
-  }));
-  const keys=Object.keys(S.mistakes);if(keys.length>300)keys.sort((a,b)=>S.mistakes[a].last<S.mistakes[b].last?-1:1).slice(0,keys.length-300).forEach(k=>delete S.mistakes[k]);
-  const me=S.items[S.items.length-1];me.check={c:nc,slips:nSlip,streak:S.streak};
+  extra.forEach(s=>(s.items||[]).forEach(m=>logMistake(m)));
+  if(meIdx>=0)S.items[meIdx].check={c:nc,slips:nSlip,streak:S.streak};
   renderChat();renderStats();
   (Array.isArray(r.unnatural)?r.unnatural:[]).slice(0,2).forEach(u=>u&&u.quote&&add({type:'nat',quote:u.quote,better:u.better||''}));
   if(S.streak>=10){S.tens++;S.streak=0;add({type:'ten'});renderStats()}
   const reply=String(r.reply||'Tell me more. What does your best friend do on weekends?');
-  if(slips.length){
+  if(extra.length){
     S.held=reply;
-    S.queue=slips.map((s,i)=>({id:Date.now()+'-'+i,sentence:s.sentence,corrected:s.corrected||'',count:+s.count||1,steps:Array.isArray(s.steps)?s.steps.slice(0,3):[],items:s.items||[],tries:0,fromMsg:true}));
+    S.queue=extra.map((s,i)=>({id:Date.now()+'-'+i,sentence:s.sentence,corrected:s.corrected||'',count:+s.count||1,steps:Array.isArray(s.steps)?s.steps.slice(0,3):[],items:s.items||[],tries:0,fromMsg:true}));
     nextFix();
   }else{
     if(r.offTarget&&c<5)add({type:'remind',text:'Low reps in that one. Use he / she / it and plural subjects so every sentence counts.'});
@@ -333,43 +477,38 @@ function apply(r){
   }
   save();
 }
-
 function coach(text){add({type:'ai',text});if(S.say)speak(text);idleStatus()}
-
+// slips that only Gemini found, after the answer
 function nextFix(){
   S.fix=S.queue.shift()||null;
-  if(S.fix){add({type:'slip',id:S.fix.id,sentence:S.fix.sentence,count:S.fix.count});idleStatus()}
-  else{const h=S.held;S.held=null;S.undo=null;
+  if(S.fix){mode='fix';add({type:'slip',id:S.fix.id,sentence:S.fix.sentence,count:S.fix.count});buzz(false);setStatus('Gemini found one more. Say that sentence again, fixed.',true);if(SR)listen(400)}
+  else{mode='talk';const h=S.held;S.held=null;S.undo=null;
     if(h)coach(h);else{const last=[...S.items].reverse().find(i=>i.type==='ai');coach(last?'Back to our talk. '+last.text:OPENER)}}
   renderChat();save();
 }
-
-async function checkFix(text){
-  const f=S.fix;setBusy(true,'Checking your fix');
-  let r;try{r=await ask(fixPrompt(f,text))}catch(e){setBusy(false);S.items.pop();renderChat();add({type:'err',text:errText(e,'say the sentence again')});return}
-  setBusy(false);
-  if(r&&r.ok){
-    add({type:'try',ok:true});
-    (f.items||[]).forEach(m=>{const k=(CATS[m.cat]?m.cat:'third_person')+'|'+String(m.wrong).toLowerCase()+'|'+String(m.right||'').toLowerCase();if(S.mistakes[k])S.mistakes[k].fixed++});
-    nextFix();
-  }else{
-    f.tries++;
-    if(f.tries<2){add({type:'try',ok:false,again:true})}
-    else{add({type:'answer',corrected:f.corrected,steps:f.steps});nextFix()}
-  }
-  save();
+async function geminiFix(text,cont){
+  const f=S.fix;
+  if(!apiKey){add({type:'err',text:errText({code:'no_key'})});return}
+  setBusy(true,'Checking your fix');
+  let r;try{r=await ask(fixPrompt(f,text))}catch(e){setBusy(false);add({type:'err',text:errText(e,'say the sentence again')});if(cont)listen(300);return}
+  setBusy(false);endFix(!!(r&&r.ok),text,cont);
 }
-
-function skipFix(){if(!S.fix)return;const f=S.fix;S.pending.push({sentence:f.sentence,corrected:f.corrected,count:f.count,steps:f.steps,items:f.items,id:f.id});S.pending=S.pending.slice(-30);add({type:'err',text:'Saved to your fix list in Progress.'});nextFix()}
-
+function skipFix(){if(!S.fix)return;const f=S.fix;stopListen();
+  S.pending.push({sentence:f.sentence,corrected:f.corrected,count:f.count,steps:f.steps,items:f.items,id:f.id});S.pending=S.pending.slice(-30);
+  add({type:'err',text:'Saved to your fix list in Progress.'});afterFix(!!f.voice)}
 function speechError(){
-  const u=S.undo;if(!u)return;
+  const f=S.fix;if(!f)return;stopListen();
+  if(f.local){
+    localSlips=localSlips.filter(x=>x.id!==f.id);logMistake(f.items[0],-1);
+    S.items=S.items.filter(i=>!(i.type==='slip'&&i.id===f.id));
+    add({type:'err',text:'Removed. That one doesn’t count.'});afterFix(!!f.voice);return}
+  const u=S.undo;if(!u){afterFix(false);return}
   Object.assign(S,{streak:u.streak,tens:u.tens,tc:u.tc,tok:u.tok,days:u.days,mistakes:u.mistakes});
   const day=S.days[today()]||(S.days[today()]={c:0,ok:0,m:0});
-  S.tc+=u.c;S.tok+=u.c;day.c+=u.c;day.ok+=u.c;day.m++;
-  if(u.c>=10)S.streak++;
-  const me=S.items[u.idx];if(me&&me.check)me.check={c:u.c,slips:0,streak:S.streak,speech:true};
-  S.items=S.items.filter(i=>!(i.type==='slip'&&(i.id===S.fix.id||S.queue.some(q=>q.id===i.id))));
+  const sl=u.local;S.tc+=u.c;S.tok+=u.c-sl;day.c+=u.c;day.ok+=u.c-sl;day.m++;
+  if(sl)S.streak=0;else if(u.c>=10)S.streak++;
+  const me=S.items[u.idx];if(me&&me.check)me.check={c:u.c,slips:sl,streak:S.streak,speech:true};
+  S.items=S.items.filter(i=>!(i.type==='slip'&&(i.id===f.id||S.queue.some(q=>q.id===i.id))));
   S.queue=[];S.fix=null;
   if(S.streak>=10){S.tens++;S.streak=0;add({type:'ten'})}
   renderStats();nextFix();
@@ -387,7 +526,7 @@ function renderSheet(){
   const p=$('pending');p.textContent='';
   if(!S.pending.length)p.append(el('p','empty','Nothing waiting. Sentences you skip land here.'));
   S.pending.forEach((x,i)=>{const r=el('div','pend');const q=el('q',null,`${x.sentence} (${x.count} slip${x.count===1?'':'s'})`);const btn=el('button','ghost','Fix now');
-    btn.onclick=()=>{if(S.fix||busy)return;S.pending.splice(i,1);S.fix=Object.assign({},x,{tries:0,fromMsg:false,id:'p'+Date.now()});S.held=null;closeSheet();add({type:'slip',id:S.fix.id,sentence:x.sentence,count:x.count});idleStatus();renderChat()};
+    btn.onclick=()=>{if(S.fix||busy)return;S.pending.splice(i,1);S.fix=Object.assign({},x,{tries:0,fromMsg:false,local:false,id:'p'+Date.now()});mode='fix';S.held=null;closeSheet();add({type:'slip',id:S.fix.id,sentence:x.sentence,count:x.count});idleStatus();renderChat()};
     r.append(q,btn);p.append(r)});
   const m=$('mistakes');m.textContent='';
   const groups={};Object.values(S.mistakes).forEach(x=>(groups[x.cat]=groups[x.cat]||[]).push(x));
@@ -395,52 +534,87 @@ function renderSheet(){
   if(!order.length)m.append(el('p','empty','No mistakes logged yet. Each unique slip is tracked here with how often it happens.'));
   order.forEach(c=>{const det=el('details','cat');det.open=true;const sum=el('summary',null,CATS[c]);sum.append(el('span',null,'×'+groups[c].reduce((s,x)=>s+x.count,0)));det.append(sum);
     groups[c].sort((a,b)=>b.count-a.count).forEach(x=>{const r=el('div','mis');r.append(el('s',null,x.wrong),document.createTextNode('→'),el('em',null,x.right),el('small',null,`×${x.count}`+(x.fixed?` · fixed ${x.fixed}`:'')));det.append(r)});m.append(det)});
-  $('optDrill').checked=S.drill;$('optAuto').checked=S.auto;$('optSay').checked=S.say;
+  $('optDrill').checked=S.drill;$('optAuto').checked=S.buzz;$('optSay').checked=S.say;
 }
 function closeSheet(){$('sheet').classList.remove('show')}
 $('openLog').onclick=()=>{renderSheet();$('sheet').classList.add('show')};
 $('closeLog').onclick=closeSheet;
 $('optDrill').onchange=e=>{S.drill=e.target.checked;save()};
-$('optAuto').onchange=e=>{S.auto=e.target.checked;save()};
+$('optAuto').onchange=e=>{S.buzz=e.target.checked;save()};
 $('optSay').onchange=e=>{S.say=e.target.checked;sayIcon();save()};
 let armed=false;
 $('reset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tap again to erase everything';setTimeout(()=>{armed=false;e.target.textContent='Reset all progress'},4000);return}
-  const keep={drill:S.drill,auto:S.auto,say:S.say};S=Object.assign(blank(),keep);S.items=[{type:'ai',text:OPENER}];save();renderChat();renderStats();renderSheet();armed=false;e.target.textContent='Reset all progress'};
+  const keep={drill:S.drill,buzz:S.buzz,say:S.say};stopListen();mode='talk';msgParts=[];localSlips=[];S=Object.assign(blank(),keep);S.items=[{type:'ai',text:OPENER}];save();renderChat();renderStats();renderSheet();armed=false;e.target.textContent='Reset all progress'};
 
 /* ---------- voice ---------- */
-let listening=false,buf='',part='';
+const isAndroid=/Android/i.test(navigator.userAgent);
+let rec=null,want=false,listening=false,finishing=false,done='',sess='';
 const mic=$('mic');
-function micUI(){mic.classList.toggle('on',listening);mic.setAttribute('aria-label',listening?'Stop and check':'Start speaking');if(listening)setStatus(S.auto?'Listening. Pause when you finish.':'Listening. Tap the mic when you finish.',false)}
-let rec=null,want=false;
-mic.onclick=()=>{
-  if(!SR){$('kbd').classList.add('show');$('txt').focus();return}
-  if(listening){want=false;try{rec.stop()}catch(e){}return}
-  if(busy)return;
-  buf='';part='';$('live').textContent='';
-  try{speechSynthesis.cancel()}catch(e){}
-  want=true;startRec();
-};
+function micUI(){const on=want||listening;mic.classList.toggle('on',on);mic.setAttribute('aria-label',on?'Finish':'Start speaking');
+  if(on&&!busy)setStatus(mode==='fix'?'Say the whole sentence again, fixed.':'Listening. Keep talking. Tap the mic when you finish.',mode==='fix')}
+function stopListen(){want=false;const r=rec;rec=null;try{r&&r.abort()}catch(e){}listening=false;done='';sess='';$('live').textContent='';micUI()}
+function listen(delay){stopListen();want=true;micUI();setTimeout(()=>{if(want&&!rec)startRec()},delay||0)}
 function startRec(){
-  rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1;
-  rec.onstart=()=>{listening=true;micUI()};
-  rec.onresult=e=>{let fin='',mid='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=x[0].transcript;else mid+=x[0].transcript}
-    if(fin){buf=(buf+' '+fin).trim();part=''}else part=mid;$('live').textContent=(buf+' '+part).trim()};
-  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;setStatus('The mic is blocked. Allow it in Chrome\'s site settings, or type.');$('kbd').classList.add('show')}};
-  rec.onend=()=>{
-    if(want&&!S.auto){try{rec.start();return}catch(e){}}
-    listening=false;want=false;micUI();
-    const t=(buf+' '+part).trim();buf='';part='';$('live').textContent='';
-    if(t)send(t);else idleStatus();
-  };
-  try{rec.start()}catch(e){want=false;setStatus('Could not start the mic. Tap to try again.')}
+  const r=new SR();rec=r;r.lang='en-US';r.interimResults=true;r.continuous=!isAndroid;r.maxAlternatives=1;
+  r.onstart=()=>{if(r!==rec)return;listening=true;micUI()};
+  r.onresult=e=>{if(r!==rec)return;let fin='',mid='';
+    for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=' '+x[0].transcript;else mid+=' '+x[0].transcript}
+    sess=(fin+' '+mid).trim();const shown=(done+' '+sess).trim();$('live').textContent=shown;
+    const stable=toks(done+' '+fin).concat(toks(mid).slice(0,-1));
+    heard(stable,toks(shown),false)};
+  r.onerror=e=>{if(r!==rec)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;setStatus('The mic is blocked. Allow it in Chrome\'s site settings, or type.');$('kbd').classList.add('show')}};
+  r.onend=()=>{if(r!==rec)return;done=(done+' '+sess).trim();sess='';
+    if(finishing){finishing=false;want=false;listening=false;rec=null;micUI();const t=done;done='';$('live').textContent='';tapped(t);return}
+    if(want){const w=toks(done);if(heard(w,w,isAndroid))return;
+      if(rec===r&&want){try{r.start();return}catch(e){rec=null;setTimeout(()=>{if(want&&!rec)startRec()},150);return}}}
+    listening=false;if(rec===r)rec=null;micUI()};
+  try{r.start()}catch(e){rec=null;want=false;micUI();setStatus('Could not start the mic. Tap to try again.')}
 }
+// called on every bit of speech; returns true if it took over
+function heard(stable,all,isEnd){
+  if(busy)return false;
+  if(mode==='talk'){
+    const hits=scan(isEnd?all:stable).filter(h=>isEnd||h.b<stable.length-1);
+    if(hits.length){const raw=(done+' '+sess).trim();stopListen();interrupt(hits[0],raw,true);return true}
+    return false;
+  }
+  const f=S.fix;if(!f)return false;
+  const raw=(done+' '+sess).trim();
+  if(f.local){const v=judgeLocal(f,stable,all,isEnd);if(v){stopListen();endFix(v==='ok',raw,true);return true}return false}
+  if(isEnd&&all.length){const hits=scan(all);stopListen();if(hits.length)endFix(false,raw,true);else geminiFix(raw,true);return true}
+  return false;
+}
+// the mic was tapped to finish
+function tapped(t){
+  if(mode==='fix'&&S.fix){
+    if(!t.trim()){idleStatus();return}
+    const w=toks(t);
+    if(S.fix.local){endFix(judgeLocal(S.fix,w,w,true)==='ok',t,false);return}
+    if(scan(w).length)endFix(false,t,false);else geminiFix(t,false);return;
+  }
+  const w=toks(t),hits=scan(w);
+  if(hits.length){interrupt(hits[0],t,false);return}
+  finishMessage(t);
+}
+mic.onclick=()=>{
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
+  if(!SR){$('kbd').classList.add('show');$('txt').focus();return}
+  if(want||listening){
+    if(rec&&listening){finishing=true;want=false;try{rec.stop()}catch(e){}}
+    else{const t=(done+' '+sess).trim();stopListen();tapped(t)}
+    return}
+  if(busy)return;
+  try{speechSynthesis.cancel()}catch(e){}
+  done='';sess='';want=true;micUI();startRec();
+};
 $('kbdBtn').onclick=()=>{$('kbd').classList.toggle('show');if($('kbd').classList.contains('show'))$('txt').focus()};
-$('kbd').onsubmit=e=>{e.preventDefault();const t=$('txt').value;$('txt').value='';send(t)};
+$('kbd').onsubmit=e=>{e.preventDefault();const t=$('txt').value.trim();$('txt').value='';if(!t||busy)return;stopListen();tapped(t)};
 function sayIcon(){$('sayBtn').style.color=S.say?'var(--red)':'';$('sayBtn').setAttribute('aria-pressed',S.say)}
 $('sayBtn').onclick=()=>{S.say=!S.say;sayIcon();save();if(!S.say)try{speechSynthesis.cancel()}catch(e){}};
 
 /* ---------- start ---------- */
 if(!S.items.length)S.items.push({type:'ai',text:OPENER});
+mode=S.fix?'fix':'talk';
 renderChat();renderStats();sayIcon();idleStatus();
 if(!('speechSynthesis' in window))$('sayBtn').style.display='none';
 if(!SR)$('kbd').classList.add('show');

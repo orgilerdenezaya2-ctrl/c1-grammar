@@ -449,7 +449,7 @@ function keyInfo(){$('keyMsg').textContent=apiKey?('Key saved.'+(model?' Model: 
 keyInfo();
 $('keySave').onclick=async()=>{const k=$('keyIn').value.trim();if(!k)return;$('keyMsg').textContent='Checking your key...';
   try{const c=await listModels(k);if(!c.length)throw{code:'no_model'};apiKey=k;cands=c;model='';try{localStorage.setItem(KKEY,k);localStorage.removeItem(MKEY)}catch(e){}
-    $('keyMsg').textContent='Key works. Close this page and tap the mic.';idleStatus()}
+    $('keyMsg').textContent='Key saved.';closeSheet();setStatus('Key saved! Now tap the big red mic below and start talking.',true)}
   catch(e){$('keyMsg').textContent=e.code==='bad_key'?'Google refused this key. Copy it again from AI Studio.':e.code==='net'?'No internet connection.':'Could not use this key ('+e.code+').'}};
 if(!apiKey){renderSheet();$('sheet').classList.add('show');keyInfo()}
 }

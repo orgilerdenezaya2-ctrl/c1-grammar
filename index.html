@@ -104,7 +104,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress</h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 4</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -288,13 +288,15 @@ Is the attempt free of -s ending and agreement slips, with every original slip f
 /* ---------- instant on-phone -s checker ---------- */
 const toks=s=>String(s).toLowerCase().replace(/[’`]/g,"'").replace(/[^a-z' ]+/g,' ').split(/\s+/).filter(Boolean);
 const third=v=>v==='have'?'has':v==='do'?'does':v==='go'?'goes':/(s|sh|ch|x|z|o)$/.test(v)?v+'es':/[^aeiou]y$/.test(v)?v.slice(0,-1)+'ies':v+'s';
-const BASEV='like want need work live go do have say think know make take get play study watch love hate eat drink use try feel look come write speak talk help teach run cook wake sleep spend buy prefer enjoy seem mean start finish keep tell call drive walk listen believe understand remember forget wear miss move stay leave pay send learn sing dance swim travel visit agree hope wish carry fly cry worry own earn smoke stand sit win lose care become give bring'.split(' ');
+const BASEV='like want need work live go do have say think know make take get play study watch love hate eat drink use try feel look come write speak talk help teach run cook wake sleep spend buy prefer enjoy seem mean start finish keep tell call drive walk listen believe understand remember forget wear miss move stay leave pay send learn sing dance swim travel visit agree hope wish carry fly cry worry own earn smoke stand sit win lose care become give bring clean wash fix build paint draw answer ask show find choose follow grow hold join laugh meet order pass plan practice pull push reach relax rest return ride save sell serve share shop smile solve stop support throw touch train turn wait wonder text post chat check change open close teach catch hang kick hug kiss dress guess'.split(' ');
 const BASE=new Set(BASEV),S3={};BASEV.forEach(v=>S3[third(v)]=v);
 const TO_OK=new Set('likes goes has does makes takes gets says wants lives comes knows thinks tries watches studies teaches eats writes speaks tells feels seems becomes gives brings buys spends prefers enjoys believes understands remembers forgets learns sleeps wakes'.split(' '));
 const ADV=new Set('always usually often never sometimes really also just still only rarely normally generally actually even probably definitely not mostly totally'.split(' '));
 const KIN=new Set('mom mother dad father brother sister friend boss wife husband son daughter teacher uncle aunt cousin grandma grandmother grandpa grandfather girlfriend boyfriend roommate neighbor family baby partner coworker colleague'.split(' '));
 const DET=new Set('my his her our their your the this that'.split(' '));
 const BLOCK=new Set("does did do can could will would should must might may let make makes made help helps helped see saw watch hear heard have had has and or than doesn't didn't don't can't won't".split(' '));
+const PBLOCK=new Set("does did do can could will would should must might may let make makes made help helps helped see saw watch hear heard have had has doesn't didn't don't can't won't".split(' '));
+const NOTV=new Set("is was were are am isn't wasn't weren't aren't would could should will shall might must may can cannot can't won't wouldn't couldn't shouldn't mustn't didn't doesn't hasn't hadn't did does has had used ought said told went came became gave took made got saw knew thought bought brought taught caught fought felt left kept slept met put cut let hit set quit ran sat stood understood heard found held grew threw drew flew wore swam sang began drank broke chose forgot paid sold sent spent built lent meant fell fed led shot woke hid bit ate wrote spoke drove rode won lost tried read cost hurt beat spread shut bet and or but so then too also the a an to of in on at with for from that this who which what when where because if as all both herself himself alone again there here now yes no not never always usually often sometimes really just still only even ever already almost probably maybe actually definitely mostly once twice he she it i you we they me him her us them my his our their your its gonna wanna gotta kind sort lot very more most less much many some any each every one two three he's she's it's".split(' '));
 const MODAL=new Set("can could will would should must might may cannot can't won't wouldn't shouldn't couldn't gonna wanna does did doesn't didn't don't do".split(' '));
 const INV=new Set("does did do can will would should could doesn't didn't don't can't won't".split(' '));
 const PRON=new Set('he she it you we they i'.split(' '));
@@ -316,15 +318,16 @@ function scan(w){
     const t=w[i],p=at(i-1);
     // he / she / my dad + verb
     let s0=-1;
-    if((t==='he'||t==='she')&&!BLOCK.has(p))s0=i;
+    if((t==='he'||t==='she')&&!PBLOCK.has(p))s0=i;
     else if(KIN.has(t)&&DET.has(p)&&!BLOCK.has(at(i-2))&&!PREP.has(at(i-2))&&at(i+1)!=='and')s0=i-1;
     else if(t==='it'&&!BLOCK.has(p)&&!BASE.has(p)&&!S3[p]&&!/ed$/.test(p)&&!OBJV.has(p)&&["have","don't","haven't"].includes(at(i+1)))s0=i;
     if(s0>=0){
-      let j=i+1;if(ADV.has(at(j))&&t!=='it')j++;const v=at(j);
+      let j=i+1;if(t!=='it')while((ADV.has(at(j))||/ly$/.test(at(j)))&&j<i+3)j++;const v=at(j);
       const fix={"don't":["doesn't",'do_aux'],are:['is','be_present'],"aren't":["isn't",'be_present'],"weren't":["wasn't",'be_past'],"haven't":["hasn't",'have_aux'],have:['has','have_aux'],do:['does','do_aux']}[v];
       if(fix)out.push(mk(w,s0,j,j,fix[0],fix[1]));
       else if(v==='were'&&!['if','wish','though','as'].includes(at(s0-1)))out.push(mk(w,s0,j,j,'was','be_past'));
       else if(BASE.has(v)&&t!=='it')out.push(mk(w,s0,j,j,third(v),'third_person'));
+      else if((t==='he'||t==='she')&&v.length>1&&/^[a-z]+$/.test(v)&&!NOTV.has(v)&&!SG.has(v)&&!PL[v]&&(/ss$/.test(v)||['need','feed','succeed','proceed','bring','sing','ring','swing','sting'].includes(v)||!/(s|ed|ing|ly|en)$/.test(v)))out.push(mk(w,s0,j,j,third(v),'third_person'));
     }
     // I / you / we / they + verb
     if(['i','you','we','they'].includes(t)&&!(t==='you'&&(BASE.has(p)||S3[p]||/ed$/.test(p)||OBJV.has(p)))){

@@ -104,7 +104,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 8</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 9</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -151,7 +151,7 @@ async function listModels(key){
     return v*10+(/lite/.test(n)?8:0)+(/preview/.test(n)?-2:0)+(/-\d{3}$|\d{2}-\d{4}/.test(n)?-1:0)};
   return names.filter(n=>score(n)>=0).sort((a,b)=>score(b)-score(a));
 }
-async function ask(prompt){
+async function ask(prompt,audio){
   if(!apiKey)throw{code:'no_key'};
   if(!cands)cands=await listModels(apiKey);
   const list=[...new Set([model,...cands].filter(Boolean))].slice(0,4);
@@ -160,7 +160,7 @@ async function ask(prompt){
     for(const think of [{thinkingLevel:'minimal'},{thinkingLevel:'low'},{thinkingBudget:0},null]){
       const gc={responseMimeType:'application/json',temperature:0.3};
       if(think)gc.thinkingConfig=think;
-      let r;try{r=await fetch(API+'/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:gc})})}catch(e){throw{code:'net'}}
+      let r;try{r=await fetch(API+'/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify({contents:[{role:'user',parts:audio?[{inlineData:{mimeType:audio.mime,data:audio.b64}},{text:prompt}]:[{text:prompt}]}],generationConfig:gc})})}catch(e){throw{code:'net'}}
       if(r.ok){const j=await r.json();const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
         if(m!==model){model=m;try{localStorage.setItem(MKEY,m)}catch(e){}}
         try{return JSON.parse(t.replace(/^\s*```(?:json)?|```\s*$/g,''))}catch(e){throw{code:'bad_json'}}}
@@ -222,6 +222,8 @@ function renderItem(it,i){
       const ol=el('ol');(it.steps||[]).forEach(s=>ol.append(el('li',null,s)));n.append(ol);break}
     case 'nat':{n=el('div','note nat');n.append(el('b',null,'Sounds very unnatural: '),document.createTextNode(`“${it.quote}” → a native would say “${it.better}”.`));break}
     case 'remind':n=el('div','note remind',it.text);break;
+    case 'miss':n=el('div','note remind',it.text);break;
+    case 'heard':{n=el('div','check');n.style.alignSelf='flex-end';n.style.maxWidth='88%';n.append(el('b',null,'Gemini heard: '),document.createTextNode('“'+it.text+'”'));break}
     case 'unsure':{n=el('div','note nat');n.append(el('b',null,'Quick question: '),document.createTextNode(it.question+' (“'+it.quote+'”)'));
       if(!it.done){const row=el('div','row');row.style.marginTop='8px';const a=el('button','ghost','Yes, it\u2019s correct'),b=el('button','ghost','No, it was a slip');
         a.onclick=()=>{it.done=1;save();renderChat()};b.onclick=()=>{it.done=1;unsureSlip(it)};row.append(a,b);n.append(row)}
@@ -261,7 +263,7 @@ Names and titles of shows, books, movies, songs, games, apps, teams and brands a
 Only flag a slip when you are sure. If a sentence could be read as correct, it is correct.
 The text comes from speech-to-text, so punctuation is unreliable: split it into natural sentences yourself.`;
 
-function analyzePrompt(text){
+function analyzePrompt(text,hasAudio){
   const hist=S.items.filter(i=>i.type==='ai'||i.type==='me').slice(-8).map(i=>(i.type==='ai'?'Coach: ':'Learner: ')+i.text).join('\n');
   const top=topCats(3);
   const drill=S.drill&&top.length?`\nDRILL MODE IS ON. The learner's weakest types are: ${top.map(c=>CATS[c[0]]).join('; ')}. Your next question must force many uses of exactly these forms.`:'';
@@ -271,9 +273,11 @@ ${RULES}
 Recent conversation:
 ${hist||'(none)'}
 
-NEW LEARNER MESSAGE (speech-to-text):
+NEW LEARNER MESSAGE (${hasAudio?"rough Chrome speech-to-text, often wrong":"speech-to-text"}):
 """${text}"""
-
+${hasAudio?`AUDIO OF THIS MESSAGE IS ATTACHED. It is the truth; the text above is only a rough guess (it mishears words, e.g. "this and Kneeland" for "Disneyland"). Moments where the learner stopped to repeat a corrected phrase were cut from the audio.
+FIRST write "heard": an exact transcript of the audio. Keep every grammar mistake exactly as spoken (never fix grammar, never add or drop an -s that was not said). Spell names and places correctly. Then do both jobs on YOUR transcript, not the rough text.
+`:''}
 Do two jobs.
 JOB 1, CHECK: count every chance in the new message (a number). For each slip, group by the sentence it is in.
 Also flag naturalness ONLY when a phrase is so unnatural a native speaker would struggle or wince. If it is understandable, do NOT flag it. Usually this list is empty. Never flag grammar outside the target as a slip.
@@ -282,7 +286,7 @@ JOB 2, REPLY like a friend in a real-life conversation: react naturally to what 
 If the message gave fewer than 5 chances because the learner drifted (talked mostly with I/you, past tense with no helpers, or went off topic), set offTarget true and start the reply with one friendly line asking them to put reps on he/she/it and plural subjects.${drill}
 
 Return ONLY JSON:
-{"reply":"...","chances":12,
+{${hasAudio?'"heard":"...",':''}"reply":"...","chances":12,
 "slips":[{"sentence":"exact sentence as they said it","count":1,"corrected":"the full corrected sentence","items":[{"wrong":"she like","right":"she likes","cat":"third_person"}],"steps":["Find the subject: ...","Rule: ...","Example: ..."]}],
 "unnatural":[{"quote":"...","better":"..."}],
 "unsure":[{"quote":"Diaries is so funny","question":"Is Diaries the name of a show?","wrong":"Diaries is","right":"Diaries are","cat":"be_present"}],
@@ -441,7 +445,7 @@ function interrupt(h,raw,voice){
   msgParts.push(raw);add({type:'me',text:raw});
   const f={id:'L'+Date.now(),sentence:raw,corrected:cap(corr.join(' '))+'.',count:1,steps:stepsFor(h),items:[{wrong:h.wrong,right:h.right,cat:h.cat}],tries:0,local:true,h,voice};
   localSlips.push(f);logMistake(f.items[0]);
-  S.fix=f;mode='fix';buzz(false);
+  S.fix=f;mode='fix';buzz(false);recPause();
   f.chunk=h.wrong;add({type:'slip',id:f.id,sentence:raw,count:1,chunk:h.wrong});renderChat();
   setStatus('Stop! Say the part in bold again, fixed.',true);save();
   speak('Stop. '+h.wrong+'. Say that again.',()=>{if(voice&&S.fix===f)listen(100)});
@@ -484,25 +488,50 @@ function endFix(ok,text,cont){
 function afterFix(cont){
   const f=S.fix;S.fix=null;
   if(f&&f.local){mode='talk';renderChat();save();
-    if(cont){setStatus('Keep going. Tap the mic when you finish your answer.');listen(300)}
+    if(cont){setStatus('Keep going. Tap the mic when you finish your answer.');recResume();listen(300)}
     else finishMessage('');
     return}
   nextFix();
 }
+/* ---------- audio for an accurate transcript (PC) ---------- */
+let mrec=null,mchunks=[],mstream=null;
+function recStart(){
+  if(isAndroid||!window.MediaRecorder||!navigator.mediaDevices||!apiKey||mrec)return;
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).then(st=>{
+    if(mrec||!want){st.getTracks().forEach(t=>t.stop());return}
+    mstream=st;mchunks=[];const type=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'';
+    mrec=type?new MediaRecorder(st,{mimeType:type}):new MediaRecorder(st);
+    mrec.ondataavailable=e=>{if(e.data&&e.data.size)mchunks.push(e.data)};mrec.start(1000);
+    if(mode==='fix')try{mrec.pause()}catch(e){}
+  }).catch(()=>{mrec=null});
+}
+function recPause(){try{if(mrec&&mrec.state==='recording')mrec.pause()}catch(e){}}
+function recResume(){try{if(mrec&&mrec.state==='paused')mrec.resume()}catch(e){}}
+function recStop(){return new Promise(res=>{
+  const m=mrec;mrec=null;const done2=b=>{if(mstream){mstream.getTracks().forEach(t=>t.stop());mstream=null}res(b)};
+  if(!m||m.state==='inactive'){done2(null);return}
+  m.onstop=()=>{const b=new Blob(mchunks,{type:'audio/webm'});mchunks=[];done2(b.size>3000&&b.size<15e6?b:null)};
+  try{m.stop()}catch(e){done2(null)}})}
+const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
 function finishMessage(last){
   if(last){msgParts.push(last);add({type:'me',text:last})}
   const full=msgParts.join(' ').trim(),ls=localSlips;msgParts=[];localSlips=[];
-  if(!full){idleStatus();return}
+  if(!full){recStop();idleStatus();return}
   analyze(full,ls);
 }
 async function analyze(text,ls){
   if(!apiKey){add({type:'err',text:errText({code:'no_key'})});return}
   setBusy(true,'Coach is thinking');
-  let r;try{r=await ask(analyzePrompt(text))}
-  catch(e){setBusy(false);add({type:'err',text:errText(e,'tap the mic and answer again')});return}
-  setBusy(false);apply(r||{},ls||[]);
+  let audio=null;try{const b=await recStop();if(b)audio={mime:'audio/webm',b64:await toB64(b)}}catch(e){}
+  let r;
+  try{r=await ask(analyzePrompt(text,!!audio),audio)}
+  catch(e){
+    if(audio&&e&&e.code!=='rate_limited'&&e.code!=='bad_key'&&e.code!=='net'){try{r=await ask(analyzePrompt(text,false))}catch(e2){e=e2}}
+    if(!r){setBusy(false);add({type:'err',text:errText(e,'tap the mic and answer again')});return}}
+  if(r&&typeof r.heard==='string'&&r.heard.trim())add({type:'heard',text:r.heard.trim()});
+  setBusy(false);apply(r||{},ls||[],text);
 }
-function apply(r,ls){
+function apply(r,ls,chromeText){
   const ch=Array.isArray(r.chances)?r.chances:[],cN=typeof r.chances==='number'?Math.max(0,Math.round(r.chances)):ch.length;
   const slips=(Array.isArray(r.slips)?r.slips:[]).filter(s=>s&&s.sentence);
   const caught=new Set(ls.map(s=>s.h.wrong));
@@ -523,6 +552,9 @@ function apply(r,ls){
   if(S.streak>=10){S.tens++;S.streak=0;add({type:'ten'});renderStats()}
   const reply=String(r.reply||'Tell me more. What does your best friend do on weekends?');
   if(extra.length){
+    const cw=toks(chromeText||'');
+    extra.forEach(s=>{const it=(s.items||[])[0];if(!it||!it.wrong)return;const wt=toks(it.wrong);
+      add({type:'miss',text:findSeq(cw,wt)>=0?`Live check missed “${it.wrong}”. Chrome heard it right, but my live rules don’t know this pattern yet. Tell me and I’ll add it.`:`Live check missed “${it.wrong}” because Chrome wrote something else: “${(chromeText||'').slice(0,160)}”. The live check can only see Chrome’s words.`})});
     S.held=reply;
     S.queue=extra.map((s,i)=>({id:Date.now()+'-'+i,sentence:s.sentence,corrected:s.corrected||'',count:+s.count||1,steps:Array.isArray(s.steps)?s.steps.slice(0,3):[],items:s.items||[],tries:0,fromMsg:true}));
     nextFix();
@@ -532,7 +564,7 @@ function apply(r,ls){
   }
   save();
 }
-function coach(text){add({type:'ai',text});idleStatus();speak(text,()=>{if(SR&&mode==='talk'&&!busy&&!S.fix&&!want&&document.visibilityState==='visible')listen(100)})}
+function coach(text){add({type:'ai',text});idleStatus();speak(text,()=>{if(SR&&mode==='talk'&&!busy&&!S.fix&&!want&&document.visibilityState==='visible'){listen(100);recStart()}})}
 // slips that only Gemini found, after the answer
 function nextFix(){
   S.fix=S.queue.shift()||null;
@@ -662,6 +694,7 @@ mic.onclick=()=>{
   if(busy)return;
   try{speechSynthesis.cancel()}catch(e){}talking=false;
   done='';sess='';want=true;micUI();startRec();
+  if(mode==='talk')recStart();
 };
 setInterval(()=>{if(want&&!rec&&!busy&&!talking&&document.visibilityState==='visible')startRec()},1500);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&want&&!rec)startRec()});

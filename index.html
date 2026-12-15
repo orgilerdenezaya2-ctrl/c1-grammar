@@ -138,7 +138,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 15</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 16</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -165,7 +165,8 @@ a{color:var(--slate);font-weight:600}
 const CATS={plural_noun:'Plural nouns',third_person:'He / she / it + verb -s',no_s_plural_subj:'No -s on the verb after a plural subject',no_s_base:'No -s after I / you / we / they',no_s_modal:'No -s after can / will / to / do',be_present:'is / are',be_past:'was / were',have_aux:'has / have',do_aux:'does / do',there_be:'there is / are / was / were / has been'};
 const TARGET={name:'-s endings',next:'articles (a / an / the) with countable and uncountable nouns'};
 const KEY='scoach.v1';
-const OPENER="Let's get your reps in. Tell me about two people in your family. What does each of them do on a normal day, and what things do they like?";
+const OPENERS=["Here's something I keep coming back to: if a person changes every belief they have over ten years, is it still the same person? I honestly lean toward no. Convince me otherwise.","I think most people don't actually want freedom. They want the feeling of choosing, as long as somebody else carries the risk. Am I being too cynical?","Do you think a society that keeps everyone comfortable ends up making people weaker? I go back and forth on it, and it bothers me.","Here's a contradiction I can't solve: people say they value honesty, but most relationships survive on small lies. Which one is the real value?"];
+const OPENER=OPENERS[Math.floor(Math.random()*OPENERS.length)];
 const $=id=>document.getElementById(id);
 const chat=$('chat');
 const blank=()=>({streak:0,tens:0,tc:0,tok:0,days:{},mistakes:{},pending:[],items:[],fix:null,queue:[],held:null,undo:null,drill:false,buzz:true,say:true,liveAI:true,autoReply:true,v:10,savedAt:0});
@@ -309,7 +310,7 @@ Only flag a slip when you are sure. If a sentence could be read as correct, it i
 The text comes from speech-to-text, so punctuation is unreliable: split it into natural sentences yourself.`;
 
 function analyzePrompt(text,hasAudio){
-  const hist=S.items.filter(i=>i.type==='ai'||i.type==='me').slice(-8).map(i=>(i.type==='ai'?'Coach: ':'Learner: ')+i.text).join('\n');
+  const hist=S.items.filter(i=>i.type==='ai'||i.type==='me').slice(-20).map(i=>(i.type==='ai'?'Coach: ':'Learner: ')+i.text).join('\n');
   const top=topCats(3);
   const drill=S.drill&&top.length?`\nDRILL MODE IS ON. The learner's weakest types are: ${top.map(c=>CATS[c[0]]).join('; ')}. Your next question must force many uses of exactly these forms.`:'';
   return `You are the engine of a voice-first grammar coach for a C1 learner of English.
@@ -327,9 +328,14 @@ Do two jobs.
 JOB 1, CHECK: count every chance in the new message (a number). For each slip, group by the sentence it is in.
 Also flag naturalness ONLY when a phrase is so unnatural a native speaker would struggle or wince. If it is understandable, do NOT flag it. Usually this list is empty. Never flag grammar outside the target as a slip.
 If a possible slip could also be correct (a name, a title, unclear speech), do NOT put it in slips: put it in "unsure" with a short yes/no question, e.g. "Is Diaries the name of a show?".
-JOB 2, REPLY like a friend in a real-life conversation: react naturally to what they said with real interest (a short opinion or a quick follow-up, max 1 sentence, no grammar talk), then ONE question. You choose the topics; move to a new everyday topic every few turns. The question must force many target forms in their answer: third-person singular subjects (a friend, their boss, a city), plural nouns, there is/are/was/were, has/have, does/do, comparisons of groups, habits of other people. Ask for 3 or 4 sentences. Under 45 words total. Vary topics.
-"mood" is your face while you say the reply, matching what they told you: happy, sad (empathy for bad news), surprised, curious or neutral.
-If the message gave fewer than 5 chances because the learner drifted (talked mostly with I/you, past tense with no helpers, or went off topic), set offTarget true and start the reply with one friendly line asking them to put reps on he/she/it and plural subjects.${drill}
+JOB 2, REPLY as a real conversation partner, the way a sharp, curious friend talks late at night. You are a woman with your own views. This is a two-way conversation, NOT an interview and NOT an evaluation:
+- Engage with what they actually said: agree or push back, give your own opinion and your reasons, add a new angle, an example, a counterexample or a paradox. Build on earlier points from the conversation and refer back to them.
+- Talk about sophisticated, abstract, even contradictory ideas: free will, identity, morality, truth, power, society, technology and AI, love, meaning, memory, how people change, why people believe things. Never steer to small talk (hobbies, weekend plans, daily routines, food) unless they bring it up.
+- If they make a claim, test it. If they're vague, make them commit. It's fine to disagree with them. Be warm, a little playful, honest.
+- End with something that pulls them back in: a sharp question, a challenge, or a provocative claim for them to answer. Not every turn needs a question mark.
+- Speak naturally, 2 to 4 sentences, under 70 words. No lists, no grammar talk, no praise of their English.
+- Quietly favor topics that make them talk about other people and groups (people, societies, a person who..., governments, kids, philosophers), because those force -s endings. Never mention this.
+"mood" is your face while you say the reply: happy, sad (empathy), surprised, curious or neutral.${drill}
 
 Return ONLY JSON:
 {${hasAudio?'"heard":"...",':''}"reply":"...","mood":"happy","chances":12,
@@ -652,7 +658,6 @@ function apply(r,ls,chromeText){
     S.queue=extra.map((s,i)=>({id:Date.now()+'-'+i,sentence:s.sentence,corrected:s.corrected||'',count:+s.count||1,steps:Array.isArray(s.steps)?s.steps.slice(0,3):[],items:s.items||[],tries:0,fromMsg:true}));
     nextFix();
   }else{
-    if(r.offTarget&&c<5)add({type:'remind',text:'Low reps in that one. Use he / she / it and plural subjects so every sentence counts.'});
     coach(reply,rm);
   }
   save();

@@ -138,7 +138,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 14</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 15</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -527,11 +527,17 @@ async function sweep(f,raw){
   f.items.sort((a,b)=>findSeq(rw,toks(a.wrong))-findSeq(rw,toks(b.wrong)));f.count=f.items.length;f.corrected=correctAll(raw,f.items);syncCard(f);
   setStatus('Stop! Say all the bold parts again, fixed.',true);
 }
+// speech-to-text often mishears the fixed word ("plays" -> "please", "has" -> "his"): accept sound-alikes for the fixed words
+const SAMEAS={has:['his','as',"he's",'haz'],does:['dose','doze','duz','dos'],is:['his'],are:['our','r'],were:['where','we\'re'],plays:['please','place','plaze'],goes:['go\'s','gos'],says:['sez','says'],dogs:['docs','dawgs'],cats:['cat\'s'],likes:['like\'s','likes']};
+const skel=w=>w.replace(/'s$/,'s').replace(/c(?=[ei])/g,'s').replace(/z/g,'s').replace(/[aeiouy']/g,'').replace(/(.)\1+/g,'$1');
+const sEnd=w=>/(s|z|ce|se|ze|x)$/.test(w);
+function soundsLike(h,t){if(h===t)return true;if((SAMEAS[t]||[]).includes(h))return true;if(!sEnd(t)||!sEnd(h))return false;const a=skel(h),b=skel(t);return a.length>1&&a===b||h.slice(0,2)===t.slice(0,2)&&Math.abs(h.length-t.length)<=2}
+function fuzzySeq(w,t){for(let i=0;i<=w.length-t.length;i++)if(t.every((x,k)=>soundsLike(w[i+k],x)))return i;return -1}
 // judge a retry, one slip at a time
 function judgeFix(f,stable,all,isEnd,fin){
   const words=isEnd?all:stable,late=isEnd||fin;
   for(const m of openItems(f)){const rt=toks(m.right),wt=toks(m.wrong);
-    if(rt.length&&findSeq(words,rt)>=0){m.st='ok';m.bad=0}
+    if(rt.length&&(findSeq(words,rt)>=0||fuzzySeq(words,rt)>=0)){m.st='ok';m.bad=0}
     else{const i=findSeq(words,wt);if(i>=0&&(late||i+wt.length<words.length))m.bad=1}}
   const open=openItems(f);
   if(!open.length)return 'ok';

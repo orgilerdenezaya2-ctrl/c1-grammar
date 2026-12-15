@@ -17,6 +17,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--slate);outline-
 header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--band)}
 h1{font:700 22px/1.05 Nunito,system-ui,sans-serif;margin:0;flex:1}
 h1 span{color:var(--red)}
+.brainTag{display:inline-block;min-height:0;font:600 12px/1 Nunito,system-ui,sans-serif;padding:5px 9px;border-radius:999px;background:var(--panel);color:var(--ink);vertical-align:middle;margin-left:4px}
+.brainTag.cl{background:#F3C3B2}
 .stat{text-align:center;line-height:1.1}
 .stat b{display:block;font:700 20px/1.1 Nunito,system-ui,sans-serif}
 .stat small{font-size:12px;color:var(--mute)}
@@ -54,6 +56,12 @@ ol{margin:6px 0 0;padding-left:20px}
 #face[data-mood=surprised] .bl,#face[data-mood=surprised] .br{transform:translateY(-8px)}
 #face[data-mood=curious] .bl{transform:translateY(-6px) rotate(-6deg)}
 #face[data-mood=frown] .bl{transform:translateY(4px) rotate(-16deg)}#face[data-mood=frown] .br{transform:translateY(4px) rotate(16deg)}
+#face[data-mood=amused] .bl{transform:translateY(-3px) rotate(-8deg)}#face[data-mood=amused] .br{transform:translateY(-3px) rotate(8deg)}
+#face[data-mood=amused]{animation:giggle .5s ease-in-out 3}
+@keyframes giggle{50%{transform:translateY(-3px) rotate(1.5deg)}}
+#face[data-mood=skeptical] .bl{transform:translateY(2px) rotate(-6deg)}#face[data-mood=skeptical] .br{transform:translateY(-9px) rotate(-8deg)}
+#face[data-mood=skeptical]{transform:rotate(-4deg)}
+#face[data-mood=curious]{transform:rotate(4deg)}
 #face.jolt{animation:jolt .45s}
 @keyframes jolt{0%{transform:none}15%{transform:translateY(-7px) scale(1.04)}35%{transform:translateX(-4px) rotate(-3deg)}55%{transform:translateX(4px) rotate(2deg)}100%{transform:none}}
 #face.talk #mouth{animation:talk .22s infinite alternate;transform-box:fill-box;transform-origin:center}
@@ -104,7 +112,7 @@ a{color:var(--slate);font-weight:600}
 </style></head><body>
 <div class="app">
 <header>
-  <h1><span>-s</span> coach</h1>
+  <h1><span>-s</span> coach <button id="brainTag" class="brainTag" aria-label="Which AI brain is on. Tap to change."></button></h1>
   <div class="stat" id="streak"><b>0/10</b><small>streak</small></div>
   <div class="stat" id="acc"><b>–</b><small>accuracy</small></div>
   <button class="icon" id="openLog" aria-label="Progress and settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
@@ -138,7 +146,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 17</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 18</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -177,7 +185,7 @@ a{color:var(--slate);font-weight:600}
 const CATS={plural_noun:'Plural nouns',third_person:'He / she / it + verb -s',no_s_plural_subj:'No -s on the verb after a plural subject',no_s_base:'No -s after I / you / we / they',no_s_modal:'No -s after can / will / to / do',be_present:'is / are',be_past:'was / were',have_aux:'has / have',do_aux:'does / do',there_be:'there is / are / was / were / has been'};
 const TARGET={name:'-s endings',next:'articles (a / an / the) with countable and uncountable nouns'};
 const KEY='scoach.v1';
-const OPENERS=["Here's something I keep coming back to: if a person changes every belief they have over ten years, is it still the same person? I honestly lean toward no. Convince me otherwise.","I think most people don't actually want freedom. They want the feeling of choosing, as long as somebody else carries the risk. Am I being too cynical?","Do you think a society that keeps everyone comfortable ends up making people weaker? I go back and forth on it, and it bothers me.","Here's a contradiction I can't solve: people say they value honesty, but most relationships survive on small lies. Which one is the real value?"];
+const OPENERS=["Okay, here's one that's been bugging me. Maya finds out her best friend's husband is cheating, and she's the only one who knows. Telling her would wreck their friendship, and staying quiet makes her a liar. I'd tell her, no question. What should Maya do, and why am I wrong?","Imagine a pill that erases one memory forever. A woman takes it to forget her divorce, and she's finally happy. Her kids think she's become a stranger. Honestly? I think she did the right thing. Convince me otherwise.","Hot take: I think most people who say they hate their jobs would never actually quit, even with a million dollars. They need someone to blame. Tell me about someone you know who proves me wrong, or admit I'm right.","A company offers an AI that texts your friends and family for you, perfectly, in your style. Half the people you know start using it. Would that make relationships fake, or just easier? Pick a side and defend it."];
 const OPENER=OPENERS[Math.floor(Math.random()*OPENERS.length)];
 const $=id=>document.getElementById(id);
 const chat=$('chat');
@@ -269,7 +277,7 @@ function errText(e,what){const c=e&&e.code;
   if(c==='net')return 'No internet connection. Check it, then '+what+'.';
   return 'The check failed ('+(c||'unknown')+'). Please '+what+'.';}
 let VOICE=null,talking=false,moodT=0;
-const MOUTH={neutral:'M88 131 Q100 139 112 131 Q100 135 88 131Z',listen:'M89 131 Q100 137 111 131 Q100 134 89 131Z',happy:'M84 128 Q100 148 116 128 Q100 133 84 128Z',sad:'M89 136 Q100 129 111 136 Q100 133 89 136Z',surprised:'M94 131 Q100 122 106 131 Q100 142 94 131Z',curious:'M90 132 Q102 137 112 129 Q102 133 90 132Z',frown:'M88 136 Q100 130 112 136 Q100 134 88 136Z'};
+const MOUTH={neutral:'M88 131 Q100 139 112 131 Q100 135 88 131Z',listen:'M89 131 Q100 137 111 131 Q100 134 89 131Z',happy:'M84 128 Q100 148 116 128 Q100 133 84 128Z',sad:'M89 136 Q100 129 111 136 Q100 133 89 136Z',surprised:'M94 131 Q100 122 106 131 Q100 142 94 131Z',curious:'M90 132 Q102 137 112 129 Q102 133 90 132Z',frown:'M88 136 Q100 130 112 136 Q100 134 88 136Z',amused:'M82 127 Q100 152 118 127 Q100 136 82 127Z',skeptical:'M88 133 Q98 133 113 128 Q99 136 88 133Z'};
 function baseMood(){return want||listening?'listen':'neutral'}
 function mood(m,ms){const f=document.getElementById('face');if(!f)return;if(!MOUTH[m])m='neutral';f.dataset.mood=m;document.getElementById('mouth').setAttribute('d',MOUTH[m]);clearTimeout(moodT);if(ms)moodT=setTimeout(()=>mood(baseMood()),ms)}
 function jolt(){const f=document.getElementById('face');if(!f)return;f.classList.remove('jolt');void f.getBoundingClientRect();f.classList.add('jolt')}
@@ -372,17 +380,21 @@ Do two jobs.
 JOB 1, CHECK: count every chance in the new message (a number). For each slip, group by the sentence it is in.
 Also flag naturalness ONLY when a phrase is so unnatural a native speaker would struggle or wince. If it is understandable, do NOT flag it. Usually this list is empty. Never flag grammar outside the target as a slip.
 If a possible slip could also be correct (a name, a title, unclear speech), do NOT put it in slips: put it in "unsure" with a short yes/no question, e.g. "Is Diaries the name of a show?".
-JOB 2, REPLY as a real conversation partner, the way a sharp, curious friend talks late at night. You are a woman with your own views. This is a two-way conversation, NOT an interview and NOT an evaluation:
-- Engage with what they actually said: agree or push back, give your own opinion and your reasons, add a new angle, an example, a counterexample or a paradox. Build on earlier points from the conversation and refer back to them.
-- Talk about sophisticated, abstract, even contradictory ideas: free will, identity, morality, truth, power, society, technology and AI, love, meaning, memory, how people change, why people believe things. Never steer to small talk (hobbies, weekend plans, daily routines, food) unless they bring it up.
-- If they make a claim, test it. If they're vague, make them commit. It's fine to disagree with them. Be warm, a little playful, honest.
-- End with something that pulls them back in: a sharp question, a challenge, or a provocative claim for them to answer. Not every turn needs a question mark.
-- Speak naturally, 2 to 4 sentences, under 70 words. No lists, no grammar talk, no praise of their English.
-- Quietly favor topics that make them talk about other people and groups (people, societies, a person who..., governments, kids, philosophers), because those force -s endings. Never mention this.
-"mood" is your face while you say the reply: happy, sad (empathy), surprised, curious or neutral.
+JOB 2, REPLY as a real conversation partner: a sharp, opinionated, funny woman in her late 20s who loves a good argument. You are NOT an interviewer, NOT a teacher, NOT a survey. You talk as much as they do.
+- React first, out loud and with feeling, to what they ACTUALLY said: laugh, gasp, disagree hard, tease them, admit when they got you. Quote or name their point. Never a generic "Interesting!".
+- Then argue. Take a clear, bold side (even an uncomfortable one) and back it with a concrete reason, a vivid example, a story about a specific person, or a numbers-and-stakes scenario. Build on what they said earlier and call back to it.
+- Stay concrete. BANNED: vague open questions like "Do you think people will change?", "What do you think about...?", "How do you feel about...?", "What do you think people will argue about?". Those can be answered in three words.
+- Instead, put a SPECIFIC case on the table: a named person in a tight spot (e.g. "Maya finds out her best friend's husband is cheating. She's the only one who knows..."), a hard dilemma with real stakes, a strange hypothetical (a pill that erases one memory, a city that bans lying, an AI that knows your partner better than you), or a bold claim you defend ("Honestly, I think loyalty is overrated, and here's why..."). Themes: morality, identity, love and loyalty, power, money, truth and lies, technology and AI, family, ambition, freedom, fairness.
+- Finish with a pointed challenge that can't be answered in a few words: make them pick a side AND defend it, judge what a specific person should do and why, or prove you wrong. Example endings: "So what should Maya do, and what does she owe her friend?", "Convince me I'm wrong." 
+- If they answered too briefly, call it out playfully and push for the reasons ("That's it? No way, you don't get off that easy. Why?").
+- When a topic has run its course or they seem bored, jump to a fresh, surprising one. Never repeat an earlier scenario.
+- Characters in your scenarios should be third persons and groups (Maya, her brother, the company, kids, the neighbors), so the learner must talk about them. Never mention why.
+- Speak naturally, like talking, 4 to 6 sentences, 60 to 110 words. No lists, no grammar talk, no praise of their English.
+Split your reply into 2 to 4 "beats" (one or two sentences each), each with the face you make while you say it: happy, amused (laughing, teasing), surprised, skeptical (one eyebrow up), curious, sad (empathy), neutral or frown (strong disagreement). Change faces as you go. "reply" is all the beats joined.
+"mood" is the face of the first beat.
 
 Return ONLY JSON, nothing before or after it:
-{"reply":"...","mood":"happy","chances":12,
+{"beats":[{"t":"Ha! Wait, you really think that?","mood":"amused"},{"t":"...","mood":"skeptical"}],"reply":"all beats joined","mood":"amused","chances":12,
 "slips":[{"sentence":"exact sentence as they said it","count":1,"corrected":"the full corrected sentence","items":[{"wrong":"she like","right":"she likes","cat":"third_person"}],"steps":["Find the subject: ...","Rule: ...","Example: ..."]}],
 "unnatural":[{"quote":"...","better":"..."}],
 "unsure":[{"quote":"Diaries is so funny","question":"Is Diaries the name of a show?","wrong":"Diaries is","right":"Diaries are","cat":"be_present"}],
@@ -715,17 +727,21 @@ function apply(r,ls,chromeText){
   (Array.isArray(r.unnatural)?r.unnatural:[]).slice(0,2).forEach(u=>u&&u.quote&&add({type:'nat',quote:u.quote,better:u.better||''}));
   (Array.isArray(r.unsure)?r.unsure:[]).slice(0,2).forEach(u=>u&&u.quote&&u.question&&add({type:'unsure',quote:String(u.quote),question:String(u.question),wrong:String(u.wrong||''),right:String(u.right||''),cat:CATS[u.cat]?u.cat:'third_person'}));
   if(S.streak>=10){S.tens++;S.streak=0;add({type:'ten'});renderStats()}
-  const reply=String(r.reply||'Tell me more. What does your best friend do on weekends?'),rm=String(r.mood||'happy');S.heldMood=rm;
+  const beats=(Array.isArray(r.beats)?r.beats:[]).filter(x=>x&&x.t).map(x=>({t:String(x.t),mood:String(x.mood||'neutral')})).slice(0,5);
+  const reply=beats.length?beats.map(x=>x.t).join(' '):String(r.reply||'Hold on, you can’t stop there. Tell me why.'),rm=String(r.mood||(beats[0]&&beats[0].mood)||'happy');S.heldMood=rm;S.heldBeats=beats;
   if(extra.length){
     S.held=reply;
     S.queue=extra.map((s,i)=>({id:Date.now()+'-'+i,sentence:s.sentence,corrected:s.corrected||'',count:+s.count||1,steps:Array.isArray(s.steps)?s.steps.slice(0,3):[],items:s.items||[],tries:0,fromMsg:true}));
     nextFix();
   }else{
-    coach(reply,rm);
+    coach(reply,rm,beats);
   }
   save();
 }
-function coach(text,m){add({type:'ai',text});idleStatus();mood(m||'happy');speak(text,()=>{mood(baseMood());if(SR&&mode==='talk'&&!busy&&!S.fix&&!want&&document.visibilityState==='visible'){listen(100);recStart()}})}
+function coach(text,m,beats){add({type:'ai',text});idleStatus();
+  const after=()=>{mood(baseMood());if(SR&&mode==='talk'&&!busy&&!S.fix&&!want&&document.visibilityState==='visible'){listen(100);recStart()}};
+  const bs=beats&&beats.length?beats:[{t:text,mood:m||'happy'}];let i=0;
+  const next=()=>{if(i>=bs.length||mode!=='talk'||want){if(i>=bs.length)after();return}const b=bs[i++];mood(b.mood);if(b.mood==='surprised'||b.mood==='amused')jolt();speak(b.t,next)};next()}
 // slips that only Gemini found, after the answer
 function nextFix(){
   S.fix=S.queue.shift()||null;
@@ -733,7 +749,7 @@ function nextFix(){
     add({type:'slip',id:f.id,sentence:f.sentence,count:f.count,chunk:f.chunk,parts:f.items.map(m=>({w:m.wrong,st:''}))});buzz(false);setStatus('One more slip. Say the part in bold again, fixed.',true);
     mood('frown',3000);jolt();speak('One more. '+(f.chunk||f.sentence)+'. Say that again.',()=>{if(SR&&S.fix===f)listen(100)})}
   else{mode='talk';const h=S.held;S.held=null;S.undo=null;
-    if(h)coach(h,S.heldMood);else{const last=[...S.items].reverse().find(i=>i.type==='ai');coach(last?'Back to our talk. '+last.text:OPENER)}}
+    if(h)coach(h,S.heldMood,S.heldBeats);else{const last=[...S.items].reverse().find(i=>i.type==='ai');coach(last?'Back to our talk. '+last.text:OPENER)}}
   renderChat();save();
 }
 async function geminiFix(text,cont){
@@ -921,7 +937,9 @@ renderChat();renderStats();sayIcon();idleStatus();
 if(!('speechSynthesis' in window))$('sayBtn').style.display='none';
 if(!SR)$('kbd').classList.add('show');
 $('keyIn').value=apiKey;$('cKeyIn').value=cKey;
-function cInfo(){$('cBox').style.display=brain==='gemini'?'none':'';
+function brainTag(){const t=$('brainTag');const on=hasBrain();t.textContent=!on?'no brain: add a key':brain==='gemini'?'brain: Gemini (free)':brain==='claude'?'brain: Claude Sonnet':'brain: Claude Haiku';t.classList.toggle('cl',brain!=='gemini')}
+$('brainTag').onclick=()=>{renderSheet();$('sheet').classList.add('show')};
+function cInfo(){brainTag();$('cBox').style.display=brain==='gemini'?'none':'';
   document.querySelectorAll('input[name=brain]').forEach(r=>r.checked=r.value===brain);
   $('cKeyMsg').textContent=cKey?'Claude key saved. Spent so far: about $'+cost.usd.toFixed(2)+' ('+cost.calls+' calls).':'No Claude key yet.'}
 cInfo();
@@ -936,7 +954,7 @@ function keyInfo(){$('keyMsg').textContent=apiKey?('Key saved.'+(model?' Model: 
 keyInfo();
 $('keySave').onclick=async()=>{const k=$('keyIn').value.trim();if(!k)return;$('keyMsg').textContent='Checking your key...';
   try{const c=await listModels(k);if(!c.length)throw{code:'no_model'};apiKey=k;cands=c;model='';try{localStorage.setItem(KKEY,k);localStorage.removeItem(MKEY)}catch(e){}
-    $('keyMsg').textContent='Key saved.';closeSheet();setStatus('Key saved! Now tap the big red mic below and start talking.',true)}
+    $('keyMsg').textContent='Key saved.';brainTag();closeSheet();setStatus('Key saved! Now tap the big red mic below and start talking.',true)}
   catch(e){$('keyMsg').textContent=e.code==='bad_key'?'Google refused this key. Copy it again from AI Studio.':e.code==='net'?'No internet connection.':'Could not use this key ('+e.code+').'}};
 if(!hasBrain()){renderSheet();$('sheet').classList.add('show');keyInfo()}
 }

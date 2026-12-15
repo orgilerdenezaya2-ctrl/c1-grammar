@@ -138,7 +138,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 13</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 14</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -498,9 +498,9 @@ function openItems(f){return (f.items||[]).filter(m=>!m.st)}
 function syncCard(f){const it=S.items.find(i=>i.type==='slip'&&i.id===f.id);if(it){it.parts=f.items.map(m=>({w:m.wrong,st:m.st||''}));it.count=f.items.length;it.chunk=joinParts(openItems(f))}renderChat();save()}
 function correctAll(raw,items){let ws=toks(raw);[...items].map(m=>({m,i:findSeq(ws,toks(m.wrong))})).filter(x=>x.i>=0).sort((a,b)=>b.i-a.i).forEach(({m,i})=>{ws.splice(i,toks(m.wrong).length,...toks(m.right))});return cap(ws.join(' '))+'.'}
 // collect every slip in what was said so far and stop the learner once for all of them
-function interrupt(hs,raw,voice,fromAI){
+function interrupt(hs,raw,voice,fromAI,settled){
   hs=(Array.isArray(hs)?hs:[hs]).filter(h=>h&&h.wrong);
-  const rw=toks(raw);scan(rw).filter(h=>h.b<rw.length-1||!voice).forEach(h=>hs.push(h));
+  const rw=toks(raw);scan(rw).filter(h=>h.b<rw.length-1||!voice||settled).forEach(h=>hs.push(h));
   const seen=new Set(),items=[];
   hs.forEach(h=>{const k=toks(h.wrong).join(' ');if(!k||seen.has(k)||[...seen].some(x=>x.includes(k)||k.includes(x)))return;seen.add(k);items.push({wrong:k,right:toks(h.right).join(' '),cat:CATS[h.cat]?h.cat:'third_person'})});
   items.sort((a,b)=>findSeq(rw,toks(a.wrong))-findSeq(rw,toks(b.wrong)));
@@ -520,8 +520,9 @@ async function sweep(f,raw){
   let r;try{r=await ask(livePrompt(raw,raw))}catch(e){return}
   if(S.fix!==f)return;const rw=toks(raw);let added=[];
   (r&&Array.isArray(r.slips)?r.slips:[]).forEach(x=>{if(!x||!x.wrong||!x.right)return;const k=toks(x.wrong).join(' '),rt=toks(x.right).join(' ');
-    if(!k||k===rt||findSeq(rw,toks(k))<0||f.items.some(m=>m.wrong.includes(k)||k.includes(m.wrong)))return;
-    const m={wrong:k,right:rt,cat:CATS[x.cat]?x.cat:'third_person'};f.items.push(m);added.push(m);logMistake(m)});
+    if(!k||k===rt||findSeq(rw,toks(k))<0||f.items.some(m=>m.wrong.includes(k)))return;
+    const m={wrong:k,right:rt,cat:CATS[x.cat]?x.cat:'third_person'};
+    f.items=f.items.filter(o=>!(k.includes(o.wrong)&&!o.st));f.items.push(m);added.push(m);logMistake(m)});
   if(!added.length)return;
   f.items.sort((a,b)=>findSeq(rw,toks(a.wrong))-findSeq(rw,toks(b.wrong)));f.count=f.items.length;f.corrected=correctAll(raw,f.items);syncCard(f);
   setStatus('Stop! Say all the bold parts again, fixed.',true);
@@ -764,7 +765,7 @@ function holdSlip(hs,ai){
 function fireHold(){
   const h=hold;hold=null;if(!h)return;clearTimeout(h.t);
   if(mode!=='talk')return;
-  const raw=(done+' '+sess).trim();stopListen();interrupt(h.hs,raw,true,h.ai);
+  const raw=(done+' '+sess).trim();stopListen();interrupt(h.hs,raw,true,h.ai,true);
 }
 function endTurnBySilence(){
   if(hold){fireHold();return}

@@ -4,32 +4,32 @@
 <title>-s ending coach (free)</title>
 <meta name="claude:search" content="A voice-first English grammar coach for -s endings and subject-verb agreement. You speak, it checks each message right away for plural nouns, he/she/it verbs, is/are, was/were, has/have and does/do, pauses on any slip until you fix it yourself, and keeps a streak out of 10, accuracy and a log of repeat mistakes. Looks like a chat with a big red microphone button.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mute:light-dark(#5b6670,#9fb0ba);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#7fb6cf);--panel:light-dark(#e3ecf0,#1b2a31);--line:light-dark(#d5dde2,#2a3a42);--ok:light-dark(#1d7a46,#5fd393)}
+:root{color-scheme:light dark;--bg:light-dark(#DAE8E3,#232a24);--ink:light-dark(#333d34,#eef1ec);--mute:light-dark(#657166,#b3bfb1);--red:light-dark(#c0543d,#ff9b83);--slate:light-dark(#3f7f8c,#99CDD8);--panel:light-dark(#FDE8D3,#2f3830);--line:light-dark(#CFD6C4,#3c463d);--ok:light-dark(#3f7a4e,#8fd3a0);--ai:light-dark(#99CDD8,#2b4a52);--me:light-dark(#F3C3B2,#5b4038);--band:light-dark(#CFD6C4,#2b332c);--sage:#657166}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px;border-radius:10px}
 button:focus-visible,input:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
-.app{height:100dvh;display:grid;grid-template-rows:auto 1fr auto;max-width:760px;margin:0 auto}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
-h1{font:700 22px/1.05 "Source Serif 4",Georgia,serif;margin:0;flex:1}
+.app{height:100dvh;display:grid;grid-template-rows:auto auto 1fr auto;max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--band)}
+h1{font:700 22px/1.05 Nunito,system-ui,sans-serif;margin:0;flex:1}
 h1 span{color:var(--red)}
 .stat{text-align:center;line-height:1.1}
-.stat b{display:block;font:700 20px/1.1 "Source Serif 4",Georgia,serif}
+.stat b{display:block;font:700 20px/1.1 Nunito,system-ui,sans-serif}
 .stat small{font-size:12px;color:var(--mute)}
 #streak b{color:var(--red)}
 .icon{width:44px;display:grid;place-items:center;background:var(--panel)}
 main{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
-.msg{max-width:88%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
-.ai{background:var(--panel);align-self:flex-start;border-bottom-left-radius:4px}
-.me{align-self:flex-end;border:1.5px solid var(--ink);border-bottom-right-radius:4px}
+.msg{max-width:88%;padding:10px 14px;border-radius:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai{background:var(--ai);align-self:flex-start;border-bottom-left-radius:4px}
+.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:4px}
 .check{align-self:flex-end;font-size:13px;color:var(--mute);margin-top:-6px}
 .check.bad{color:var(--red);font-weight:600}
 .card{border:2px solid var(--red);border-radius:14px;padding:12px 14px;align-self:stretch}
-.card h3{margin:0 0 6px;font:700 17px/1.2 "Source Serif 4",Georgia,serif;color:var(--red)}
+.card h3{margin:0 0 6px;font:700 17px/1.2 Nunito,system-ui,sans-serif;color:var(--red)}
 .card q{display:block;font-size:17px;quotes:"\201C" "\201D"}
 .card .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .ghost{border:1.5px solid var(--line);padding:0 12px;font-size:14px}
@@ -41,30 +41,49 @@ main{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;sc
 .answer{font-size:17px;font-weight:700;margin:4px 0}
 ol{margin:6px 0 0;padding-left:20px}
 .ten{align-self:stretch;background:var(--red);color:#fff;border-radius:14px;padding:14px;font-weight:600}
-footer{border-top:1px solid var(--line);padding:8px 14px calc(12px + env(safe-area-inset-bottom))}
+#stage{display:flex;justify-content:center;padding:6px 0 0;background:linear-gradient(var(--band),var(--bg))}
+#face{width:132px;height:132px;transition:transform .4s}
+#face .brow{transition:transform .25s;transform-box:fill-box;transform-origin:center}
+#face #mouth{transition:d .25s}
+#face .eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+#face[data-mood=listen]{animation:nod 3.2s ease-in-out infinite}
+@keyframes nod{0%,100%{transform:rotate(0)}30%{transform:rotate(-3deg) translateY(1px)}60%{transform:rotate(2deg)}}
+#face[data-mood=happy] .bl{transform:translateY(-4px) rotate(-4deg)}#face[data-mood=happy] .br{transform:translateY(-4px) rotate(4deg)}
+#face[data-mood=sad] .bl{transform:translateY(-2px) rotate(14deg)}#face[data-mood=sad] .br{transform:translateY(-2px) rotate(-14deg)}
+#face[data-mood=surprised] .bl,#face[data-mood=surprised] .br{transform:translateY(-8px)}
+#face[data-mood=curious] .bl{transform:translateY(-6px) rotate(-6deg)}
+#face[data-mood=frown] .bl{transform:translateY(4px) rotate(-16deg)}#face[data-mood=frown] .br{transform:translateY(4px) rotate(16deg)}
+#face.jolt{animation:jolt .45s}
+@keyframes jolt{0%{transform:none}15%{transform:translateY(-7px) scale(1.04)}35%{transform:translateX(-4px) rotate(-3deg)}55%{transform:translateX(4px) rotate(2deg)}100%{transform:none}}
+#face.talk #mouth{animation:talk .22s infinite alternate;transform-box:fill-box;transform-origin:center}
+@keyframes talk{to{transform:scaleY(1.9)}}
+@media(prefers-reduced-motion:reduce){#face,#face *{animation:none!important;transition:none!important}}
+@media(max-width:600px){#face{width:118px;height:118px}}
+footer{background:var(--band);padding:8px 14px calc(12px + env(safe-area-inset-bottom))}
 #status{font-size:14px;color:var(--mute);min-height:21px;text-align:center}
 #status.fix{color:var(--red);font-weight:600}
 #live{min-height:24px;text-align:center;font-size:16px;font-style:italic;overflow-wrap:anywhere}
 .controls{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:4px}
-#mic{width:76px;height:76px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgb(227 18 11/.3)}
+#mic{width:76px;height:76px;border-radius:50%;background:var(--sage);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgb(101 113 102/.35)}
 #mic.on{animation:pulse 1.2s infinite}
 #mic:disabled{opacity:.45}
-@keyframes pulse{50%{box-shadow:0 0 0 14px rgb(227 18 11/.15)}}
+@keyframes pulse{50%{box-shadow:0 0 0 14px rgb(243 195 178/.6)}}
 @media(prefers-reduced-motion:reduce){#mic.on{animation:none;outline:4px solid var(--red);outline-offset:4px}main{scroll-behavior:auto}}
 #kbd{display:none;gap:8px;margin-top:8px}
 #kbd.show{display:flex}
-#kbd input{flex:1;font:16px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#kbd input{flex:1;font:16px Nunito,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 .primary{background:var(--ink);color:var(--bg);padding:0 16px;font-weight:600}
 .dots::after{content:"";animation:d 1s steps(4) infinite}@keyframes d{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 #sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;display:none;z-index:5}
 #sheet.show{display:block}
 .wrap{max-width:760px;margin:0 auto;padding:14px 16px 40px}
 .top{display:flex;align-items:center;gap:10px}
-.top h2{flex:1;font:700 26px/1.05 "Source Serif 4",Georgia,serif;margin:0}
-h4{font:700 18px/1.2 "Source Serif 4",Georgia,serif;margin:26px 0 8px}
+.top h2{flex:1;font:700 26px/1.05 Nunito,system-ui,sans-serif;margin:0}
+h4{font:700 18px/1.2 Nunito,system-ui,sans-serif;margin:26px 0 8px}
 .big{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
 .big div{background:var(--panel);border-radius:12px;padding:10px 12px}
-.big b{display:block;font:700 30px/1.1 "Source Serif 4",Georgia,serif}
+.big b{display:block;font:700 30px/1.1 Nunito,system-ui,sans-serif}
 .big small{color:var(--mute);font-size:13px}
 .bar{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:center;font-size:13px;margin:5px 0}
 .bar i{display:block;height:14px;border-radius:4px;background:var(--slate)}
@@ -80,7 +99,7 @@ h4{font:700 18px/1.2 "Source Serif 4",Georgia,serif;margin:26px 0 8px}
 .opts label{display:flex;gap:10px;align-items:center;min-height:44px}
 .opts input{width:22px;height:22px;accent-color:var(--red)}
 .empty{color:var(--mute);font-size:15px}
-.keyrow{display:flex;gap:8px}.keyrow input{flex:1;font:16px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.keyrow{display:flex;gap:8px}.keyrow input{flex:1;font:16px Nunito,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 a{color:var(--slate);font-weight:600}
 </style></head><body>
 <div class="app">
@@ -90,6 +109,21 @@ a{color:var(--slate);font-weight:600}
   <div class="stat" id="acc"><b>–</b><small>accuracy</small></div>
   <button class="icon" id="openLog" aria-label="Progress and settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
 </header>
+<div id="stage"><svg id="face" data-mood="neutral" viewBox="0 0 200 200" role="img" aria-label="Your coach">
+  <path d="M38 118 C30 52 68 22 102 24 C140 24 172 54 162 120 C160 150 150 168 140 176 L60 176 C48 166 40 146 38 118Z" fill="#5a4236"/>
+  <path d="M52 200 C54 172 74 160 100 160 C126 160 146 172 148 200Z" fill="#99CDD8"/>
+  <path d="M86 146 L86 164 Q100 172 114 164 L114 146Z" fill="#efc3a6"/>
+  <ellipse cx="100" cy="100" rx="50" ry="58" fill="#f7d6c0"/>
+  <ellipse cx="50" cy="104" rx="7" ry="10" fill="#efc3a6"/><ellipse cx="150" cy="104" rx="7" ry="10" fill="#efc3a6"/>
+  <path d="M50 92 C50 54 78 40 104 42 C130 42 152 58 150 92 C140 70 120 62 104 64 C92 76 70 84 50 92Z" fill="#5a4236"/>
+  <circle cx="74" cy="118" r="9" fill="#F3C3B2" opacity=".8"/><circle cx="126" cy="118" r="9" fill="#F3C3B2" opacity=".8"/>
+  <path class="brow bl" d="M68 86 Q79 80 90 85" stroke="#4a372d" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <path class="brow br" d="M110 85 Q121 80 132 86" stroke="#4a372d" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <g class="eye"><ellipse cx="80" cy="101" rx="5.5" ry="7" fill="#33292a"/><circle cx="82" cy="98" r="1.8" fill="#fff"/></g>
+  <g class="eye"><ellipse cx="120" cy="101" rx="5.5" ry="7" fill="#33292a"/><circle cx="122" cy="98" r="1.8" fill="#fff"/></g>
+  <path d="M100 106 Q97 116 101 118" stroke="#d9a58a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <path id="mouth" d="M88 131 Q100 139 112 131 Q100 135 88 131Z" fill="#b9574a" stroke="#a24a40" stroke-width="2" stroke-linejoin="round"/>
+</svg></div>
 <main id="chat" aria-live="polite"></main>
 <footer>
   <div id="status">Tap the mic and answer. I stop you the moment you slip.</div>
@@ -104,7 +138,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Inter,sans-serif;color:var(--mute)">version 10</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 11</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -182,12 +216,18 @@ function errText(e,what){const c=e&&e.code;
   if(c==='rate_limited')return 'You hit the free limit for this minute. Wait about a minute, then '+what+'.';
   if(c==='net')return 'No internet connection. Check it, then '+what+'.';
   return 'The check failed ('+(c||'unknown')+'). Please '+what+'.';}
-let VOICE=null,talking=false;
-function pickVoice(){try{const vs=speechSynthesis.getVoices();VOICE=vs.find(v=>/Google US English/.test(v.name))||vs.find(v=>v.lang==='en-US'&&/Natural|Online/.test(v.name))||vs.find(v=>v.lang==='en-US')||null}catch(e){}}
+let VOICE=null,talking=false,moodT=0;
+const MOUTH={neutral:'M88 131 Q100 139 112 131 Q100 135 88 131Z',listen:'M89 131 Q100 137 111 131 Q100 134 89 131Z',happy:'M84 128 Q100 148 116 128 Q100 133 84 128Z',sad:'M89 136 Q100 129 111 136 Q100 133 89 136Z',surprised:'M94 131 Q100 122 106 131 Q100 142 94 131Z',curious:'M90 132 Q102 137 112 129 Q102 133 90 132Z',frown:'M88 136 Q100 130 112 136 Q100 134 88 136Z'};
+function baseMood(){return want||listening?'listen':'neutral'}
+function mood(m,ms){const f=document.getElementById('face');if(!f)return;if(!MOUTH[m])m='neutral';f.dataset.mood=m;document.getElementById('mouth').setAttribute('d',MOUTH[m]);clearTimeout(moodT);if(ms)moodT=setTimeout(()=>mood(baseMood()),ms)}
+function jolt(){const f=document.getElementById('face');if(!f)return;f.classList.remove('jolt');void f.getBoundingClientRect();f.classList.add('jolt')}
+const FEEL={sad:/\b(sad|died|dead|sick|ill|lost|lose|miss|missed|tired|hate|angry|broke|broken|hurt|lonely|cry|cried|worried|stress|stressed|scared|afraid|bad|worst|fail|failed|alone|divorce|pain|upset|sorry)\b/,happy:/\b(love|loves|fun|great|happy|awesome|excited|funny|laugh|enjoy|enjoys|best|amazing|nice|good|cool|cute|beautiful|perfect|won|win|yummy|delicious|favorite)\b/,surprised:/\b(wow|crazy|suddenly|unbelievable|shocked|surprise|surprised|insane|weird|never|really)\b/};
+function feel(text){const t=toks(text).slice(-7).join(' ');for(const k of ['sad','surprised','happy'])if(FEEL[k].test(t)){const f=document.getElementById('face');if(f&&f.dataset.mood!==k&&f.dataset.mood!=='frown')mood(k,2600);return}}
+function pickVoice(){try{const vs=speechSynthesis.getVoices();const en=vs.filter(v=>/^en[-_]US/i.test(v.lang));VOICE=en.find(v=>/(Aria|Jenny|Michelle|Ava|Emma).*(Natural|Online)/i.test(v.name))||en.find(v=>/Google US English/.test(v.name))||en.find(v=>/Zira|Samantha|female/i.test(v.name))||en[0]||null}catch(e){}}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-function speak(t,cb){let fired=false;const go=()=>{if(fired)return;fired=true;talking=false;cb&&cb()};
+function speak(t,cb){let fired=false;const go=()=>{if(fired)return;fired=true;talking=false;const f=document.getElementById('face');f&&f.classList.remove('talk');cb&&cb()};
   if(!S.say||!('speechSynthesis' in window)){go();return}
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';if(VOICE)u.voice=VOICE;u.rate=1.05;u.onend=go;u.onerror=go;talking=true;speechSynthesis.speak(u);setTimeout(go,t.split(' ').length*480+2500)}catch(e){go()}}
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';if(VOICE)u.voice=VOICE;u.rate=0.97;u.pitch=0.82;u.onend=go;u.onerror=go;talking=true;{const f=document.getElementById('face');f&&f.classList.add('talk')}speechSynthesis.speak(u);setTimeout(go,t.split(' ').length*480+2500)}catch(e){go()}}
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -286,10 +326,11 @@ JOB 1, CHECK: count every chance in the new message (a number). For each slip, g
 Also flag naturalness ONLY when a phrase is so unnatural a native speaker would struggle or wince. If it is understandable, do NOT flag it. Usually this list is empty. Never flag grammar outside the target as a slip.
 If a possible slip could also be correct (a name, a title, unclear speech), do NOT put it in slips: put it in "unsure" with a short yes/no question, e.g. "Is Diaries the name of a show?".
 JOB 2, REPLY like a friend in a real-life conversation: react naturally to what they said with real interest (a short opinion or a quick follow-up, max 1 sentence, no grammar talk), then ONE question. You choose the topics; move to a new everyday topic every few turns. The question must force many target forms in their answer: third-person singular subjects (a friend, their boss, a city), plural nouns, there is/are/was/were, has/have, does/do, comparisons of groups, habits of other people. Ask for 3 or 4 sentences. Under 45 words total. Vary topics.
+"mood" is your face while you say the reply, matching what they told you: happy, sad (empathy for bad news), surprised, curious or neutral.
 If the message gave fewer than 5 chances because the learner drifted (talked mostly with I/you, past tense with no helpers, or went off topic), set offTarget true and start the reply with one friendly line asking them to put reps on he/she/it and plural subjects.${drill}
 
 Return ONLY JSON:
-{${hasAudio?'"heard":"...",':''}"reply":"...","chances":12,
+{${hasAudio?'"heard":"...",':''}"reply":"...","mood":"happy","chances":12,
 "slips":[{"sentence":"exact sentence as they said it","count":1,"corrected":"the full corrected sentence","items":[{"wrong":"she like","right":"she likes","cat":"third_person"}],"steps":["Find the subject: ...","Rule: ...","Example: ..."]}],
 "unnatural":[{"quote":"...","better":"..."}],
 "unsure":[{"quote":"Diaries is so funny","question":"Is Diaries the name of a show?","wrong":"Diaries is","right":"Diaries are","cat":"be_present"}],
@@ -459,7 +500,8 @@ function interrupt(h,raw,voice){
   S.fix=f;mode='fix';buzz(false);recPause();
   f.chunk=h.wrong;add({type:'slip',id:f.id,sentence:raw,count:1,chunk:h.wrong});renderChat();
   setStatus('Stop! Say the part in bold again, fixed.',true);save();
-  speak('Stop. '+h.wrong+'. Say that again.',()=>{if(voice&&S.fix===f)listen(100)});
+  mood('frown',3000);jolt();
+  setTimeout(()=>speak('Hmm, wait. '+h.wrong+'? Say that again.',()=>{if(voice&&S.fix===f)listen(100)}),350);
 }
 // check a retry of a phone-found slip; returns 'ok', 'bad' or '' (not sure yet)
 function judgeFix(f,stable,all,isEnd,fin){
@@ -489,8 +531,8 @@ function unsureSlip(it){
 function endFix(ok,text,cont){
   const f=S.fix;if(!f)return;
   add({type:'me',text,fix:true});
-  if(ok){add({type:'try',ok:true});buzz(true);(f.items||[]).forEach(m=>{const k=mKey(m);if(S.mistakes[k])S.mistakes[k].fixed++});afterFix(cont);return}
-  f.tries++;buzz(false);
+  if(ok){mood('happy',1800);add({type:'try',ok:true});buzz(true);(f.items||[]).forEach(m=>{const k=mKey(m);if(S.mistakes[k])S.mistakes[k].fixed++});afterFix(cont);return}
+  f.tries++;buzz(false);mood('frown',1800);jolt();
   if(f.tries<2){add({type:'try',ok:false,again:true});save();idleStatus();speak('Not yet. Try once more.',()=>{if(cont&&S.fix===f)listen(100)});return}
   add({type:'answer',corrected:f.corrected,steps:f.steps});
   const it=(f.items||[])[0],rl=it&&RULE[it.cat];
@@ -561,7 +603,7 @@ function apply(r,ls,chromeText){
   (Array.isArray(r.unnatural)?r.unnatural:[]).slice(0,2).forEach(u=>u&&u.quote&&add({type:'nat',quote:u.quote,better:u.better||''}));
   (Array.isArray(r.unsure)?r.unsure:[]).slice(0,2).forEach(u=>u&&u.quote&&u.question&&add({type:'unsure',quote:String(u.quote),question:String(u.question),wrong:String(u.wrong||''),right:String(u.right||''),cat:CATS[u.cat]?u.cat:'third_person'}));
   if(S.streak>=10){S.tens++;S.streak=0;add({type:'ten'});renderStats()}
-  const reply=String(r.reply||'Tell me more. What does your best friend do on weekends?');
+  const reply=String(r.reply||'Tell me more. What does your best friend do on weekends?'),rm=String(r.mood||'happy');S.heldMood=rm;
   if(extra.length){
     const cw=toks(chromeText||'');
     extra.forEach(s=>{const it=(s.items||[])[0];if(!it||!it.wrong)return;const wt=toks(it.wrong);
@@ -571,19 +613,19 @@ function apply(r,ls,chromeText){
     nextFix();
   }else{
     if(r.offTarget&&c<5)add({type:'remind',text:'Low reps in that one. Use he / she / it and plural subjects so every sentence counts.'});
-    coach(reply);
+    coach(reply,rm);
   }
   save();
 }
-function coach(text){add({type:'ai',text});idleStatus();speak(text,()=>{if(SR&&mode==='talk'&&!busy&&!S.fix&&!want&&document.visibilityState==='visible'){listen(100);recStart()}})}
+function coach(text,m){add({type:'ai',text});idleStatus();mood(m||'happy');speak(text,()=>{mood(baseMood());if(SR&&mode==='talk'&&!busy&&!S.fix&&!want&&document.visibilityState==='visible'){listen(100);recStart()}})}
 // slips that only Gemini found, after the answer
 function nextFix(){
   S.fix=S.queue.shift()||null;
   if(S.fix){mode='fix';const f=S.fix;f.chunk=(f.items||[]).map(m=>m.wrong).filter(Boolean).join(' … ')||'';
     add({type:'slip',id:f.id,sentence:f.sentence,count:f.count,chunk:f.chunk});buzz(false);setStatus('One more slip. Say the part in bold again, fixed.',true);
-    speak('One more. '+(f.chunk||f.sentence)+'. Say that again.',()=>{if(SR&&S.fix===f)listen(100)})}
+    mood('frown',3000);jolt();speak('One more. '+(f.chunk||f.sentence)+'. Say that again.',()=>{if(SR&&S.fix===f)listen(100)})}
   else{mode='talk';const h=S.held;S.held=null;S.undo=null;
-    if(h)coach(h);else{const last=[...S.items].reverse().find(i=>i.type==='ai');coach(last?'Back to our talk. '+last.text:OPENER)}}
+    if(h)coach(h,S.heldMood);else{const last=[...S.items].reverse().find(i=>i.type==='ai');coach(last?'Back to our talk. '+last.text:OPENER)}}
   renderChat();save();
 }
 async function geminiFix(text,cont){
@@ -652,7 +694,7 @@ $('reset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tap again to 
 const isAndroid=/Android/i.test(navigator.userAgent);
 let rec=null,want=false,listening=false,finishing=false,done='',sess='',fixT=0;
 const mic=$('mic');
-function micUI(){const on=want||listening;mic.classList.toggle('on',on);mic.setAttribute('aria-label',on?'Finish':'Start speaking');
+function micUI(){const on=want||listening;{const f=document.getElementById('face');if(f&&!talking){if(on&&f.dataset.mood==='neutral')mood('listen');else if(!on&&f.dataset.mood==='listen')mood('neutral')}}mic.classList.toggle('on',on);mic.setAttribute('aria-label',on?'Finish':'Start speaking');
   if(on&&!busy)setStatus(mode==='fix'?'Say the part in bold again, fixed.':S.autoReply?'Listening. Just talk. I answer when you stop for 3 seconds.':'Listening. Keep talking. Tap the mic when you finish.',mode==='fix')}
 /* live AI check while talking + answer on silence */
 let lastFinal='',liveSent=0,liveBusy=false,liveCool=0,turnT=0,turnId=0;
@@ -686,7 +728,7 @@ function startRec(){
     const stable=toks(done+' '+fin).concat(toks(mid).slice(0,-1));
     if(heard(stable,toks(shown),false,!mid.trim()))return;
     clearTimeout(fixT);clearTimeout(turnT);
-    if(mode==='talk'){lastFinal=(done+' '+fin).trim();liveCheck();if(S.autoReply)turnT=setTimeout(endTurnBySilence,3000)}
+    if(mode==='talk'){feel(shown);lastFinal=(done+' '+fin).trim();liveCheck();if(S.autoReply)turnT=setTimeout(endTurnBySilence,3000)}
     if(mode==='fix')fixT=setTimeout(()=>{if(mode==='fix'&&want&&rec===r){const a=toks((done+' '+sess).trim());if(a.length)heard(a,a,true)}},1300)};
   r.onerror=e=>{if(r!==rec)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;setStatus('The mic is blocked. Allow it in Chrome\'s site settings, or type.');$('kbd').classList.add('show')}};
   r.onend=()=>{if(r!==rec)return;done=(done+' '+sess).trim();sess='';

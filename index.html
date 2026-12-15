@@ -138,7 +138,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 11</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 12</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -605,9 +605,6 @@ function apply(r,ls,chromeText){
   if(S.streak>=10){S.tens++;S.streak=0;add({type:'ten'});renderStats()}
   const reply=String(r.reply||'Tell me more. What does your best friend do on weekends?'),rm=String(r.mood||'happy');S.heldMood=rm;
   if(extra.length){
-    const cw=toks(chromeText||'');
-    extra.forEach(s=>{const it=(s.items||[])[0];if(!it||!it.wrong)return;const wt=toks(it.wrong);
-      add({type:'miss',text:findSeq(cw,wt)>=0?`Live check missed “${it.wrong}”. Chrome heard it right, but my live rules don’t know this pattern yet. Tell me and I’ll add it.`:`Live check missed “${it.wrong}” because Chrome wrote something else: “${(chromeText||'').slice(0,160)}”. The live check can only see Chrome’s words.`})});
     S.held=reply;
     S.queue=extra.map((s,i)=>({id:Date.now()+'-'+i,sentence:s.sentence,corrected:s.corrected||'',count:+s.count||1,steps:Array.isArray(s.steps)?s.steps.slice(0,3):[],items:s.items||[],tries:0,fromMsg:true}));
     nextFix();
@@ -697,17 +694,24 @@ const mic=$('mic');
 function micUI(){const on=want||listening;{const f=document.getElementById('face');if(f&&!talking){if(on&&f.dataset.mood==='neutral')mood('listen');else if(!on&&f.dataset.mood==='listen')mood('neutral')}}mic.classList.toggle('on',on);mic.setAttribute('aria-label',on?'Finish':'Start speaking');
   if(on&&!busy)setStatus(mode==='fix'?'Say the part in bold again, fixed.':S.autoReply?'Listening. Just talk. I answer when you stop for 3 seconds.':'Listening. Keep talking. Tap the mic when you finish.',mode==='fix')}
 /* live AI check while talking + answer on silence */
-let lastFinal='',liveSent=0,liveBusy=false,liveCool=0,turnT=0,turnId=0;
+let lastFinal='',liveSent=0,liveBusy=false,liveCool=0,turnT=0,turnId=0,liveLast=0,liveGap=1200,liveQ=0;
 async function liveCheck(){
-  if(!apiKey||!S.liveAI||liveBusy||mode!=='talk'||!want||Date.now()<liveCool)return;
+  if(!apiKey||!S.liveAI||liveBusy||mode!=='talk'||!want)return;
   const ws=toks(lastFinal);if(ws.length-liveSent<3)return;
+  const wait=Math.max(liveCool,liveLast+liveGap)-Date.now();
+  if(wait>0){clearTimeout(liveQ);liveQ=setTimeout(liveCheck,wait+20);return}
+  liveLast=Date.now();
   const from=Math.max(0,liveSent-6),frag=ws.slice(from).join(' '),fresh=ws.slice(liveSent).join(' '),tid=turnId;
   liveSent=ws.length;liveBusy=true;
-  let r;try{r=await ask(livePrompt(frag,fresh))}catch(e){liveBusy=false;if(e&&e.code==='rate_limited')liveCool=Date.now()+20000;return}
+  let r;try{r=await ask(livePrompt(frag,fresh))}catch(e){liveBusy=false;if(e&&e.code==='rate_limited'){liveGap=Math.min(8000,liveGap*2);liveCool=Date.now()+6000;liveSent=Math.max(0,liveSent-8)}if(tid===turnId)liveCheck();return}
+  liveGap=Math.max(1200,liveGap-400);
   liveBusy=false;
   if(tid!==turnId||mode!=='talk'||!want)return;
   const sl=(r&&Array.isArray(r.slips)?r.slips:[]).filter(x=>x&&x.wrong&&x.right&&toks(x.wrong).join(' ')!==toks(x.right).join(' '));
-  for(const x of sl){const wt=toks(x.wrong),raw=(done+' '+sess).trim(),rw=toks(raw),a=findSeq(rw,wt);if(a<0||!wt.length)continue;
+  for(const x of sl){const wt=toks(x.wrong),raw=(done+' '+sess).trim(),rw=toks(raw);if(!wt.length)continue;
+    let a=findSeq(rw,wt);
+    if(a<0){for(let n=Math.min(wt.length,3);n>=1&&a<0;n--)for(let k=0;k+n<=wt.length&&a<0;k++){const i=findSeq(rw,wt.slice(k,k+n));if(i>=0)a=Math.max(0,i-k)}}
+    if(a<0)a=Math.max(0,rw.length-wt.length);
     stopListen();interrupt({a,b:a+wt.length-1,wrong:wt.join(' '),right:toks(x.right).join(' '),cat:CATS[x.cat]?x.cat:'third_person'},raw,true);return}
   liveCheck();
 }
@@ -728,7 +732,7 @@ function startRec(){
     const stable=toks(done+' '+fin).concat(toks(mid).slice(0,-1));
     if(heard(stable,toks(shown),false,!mid.trim()))return;
     clearTimeout(fixT);clearTimeout(turnT);
-    if(mode==='talk'){feel(shown);lastFinal=(done+' '+fin).trim();liveCheck();if(S.autoReply)turnT=setTimeout(endTurnBySilence,3000)}
+    if(mode==='talk'){feel(shown);lastFinal=stable.join(' ');liveCheck();if(S.autoReply)turnT=setTimeout(endTurnBySilence,3000)}
     if(mode==='fix')fixT=setTimeout(()=>{if(mode==='fix'&&want&&rec===r){const a=toks((done+' '+sess).trim());if(a.length)heard(a,a,true)}},1300)};
   r.onerror=e=>{if(r!==rec)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;setStatus('The mic is blocked. Allow it in Chrome\'s site settings, or type.');$('kbd').classList.add('show')}};
   r.onend=()=>{if(r!==rec)return;done=(done+' '+sess).trim();sess='';

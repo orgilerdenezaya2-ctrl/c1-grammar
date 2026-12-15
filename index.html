@@ -710,8 +710,8 @@ async function liveCheck(){
   const sl=(r&&Array.isArray(r.slips)?r.slips:[]).filter(x=>x&&x.wrong&&x.right&&toks(x.wrong).join(' ')!==toks(x.right).join(' '));
   for(const x of sl){const wt=toks(x.wrong),raw=(done+' '+sess).trim(),rw=toks(raw);if(!wt.length)continue;
     let a=findSeq(rw,wt);
-    if(a<0){for(let n=Math.min(wt.length,3);n>=1&&a<0;n--)for(let k=0;k+n<=wt.length&&a<0;k++){const i=findSeq(rw,wt.slice(k,k+n));if(i>=0)a=Math.max(0,i-k)}}
-    if(a<0)a=Math.max(0,rw.length-wt.length);
+    if(a<0){const rt=toks(x.right),lw=wt.find((t,i)=>t!==rt[i])||wt[wt.length-1],j=rw.lastIndexOf(lw);if(j>=0&&!rt.includes(lw))a=Math.max(0,j-wt.indexOf(lw))}
+    if(a<0)continue;
     stopListen();interrupt({a,b:a+wt.length-1,wrong:wt.join(' '),right:toks(x.right).join(' '),cat:CATS[x.cat]?x.cat:'third_person'},raw,true);return}
   liveCheck();
 }

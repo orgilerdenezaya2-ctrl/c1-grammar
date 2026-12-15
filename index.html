@@ -138,7 +138,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 12</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 13</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -254,13 +254,15 @@ function renderItem(it,i){
         `-s check: ${c.c} chance${c.c===1?'':'s'}, ${c.slips} slip${c.slips===1?'':'s'}, ${pct(c.c-c.slips,c.c)} · streak ${c.streak}/10`+(c.speech?' (speech error removed)':''));n.append(line)}
       break}
     case 'slip':{n=el('div','card');n.append(el('h3',null,'Fix this sentence'),el('q',null,it.sentence),el('div',null,`(${it.count} slip${it.count===1?'':'s'})`));
-      if(it.chunk){const c=el('div',null,'Say this part again: ');c.style.marginTop='6px';c.append(el('b',null,'“'+it.chunk+'”'));n.append(c)}
+      if(it.parts&&it.parts.length){const c=el('div',null,it.parts.length>1?'Say these again, fixed:':'Say this part again: ');c.style.marginTop='6px';
+        it.parts.forEach(pt=>{const b=el('div',null);b.style.margin='4px 0 0 8px';b.append(el(pt.st?'span':'b',pt.st==='ok'?'good':pt.st==='fail'?'bad':null,(pt.st==='ok'?'✅ ':pt.st==='fail'?'❌ ':'• ')+'“'+pt.w+'”'));c.append(b)});n.append(c)}
+      else if(it.chunk){const c=el('div',null,'Say this part again: ');c.style.marginTop='6px';c.append(el('b',null,'“'+it.chunk+'”'));n.append(c)}
       if(S.fix&&S.fix.id===it.id){const row=el('div','row');
         const a=el('button','ghost','Speech error, not me');a.onclick=speechError;
         const b=el('button','ghost','Skip for now');b.onclick=skipFix;
         row.append(a,b);n.append(row)}
       break}
-    case 'try':n=el('div','note',null);n.append(el('span',it.ok?'good':'bad',it.ok?'✅ Fixed.':'❌'));if(!it.ok&&it.again)n.append(' Say it once more.');break;
+    case 'try':n=el('div','note',null);n.append(el('span',it.ok?'good':'bad',it.ok?'✅ Fixed.':'❌'));if(!it.ok&&it.again)n.append(it.left?' Still to fix: “'+it.left+'”. Once more.':' Say it once more.');break;
     case 'answer':{n=el('div','note');n.append(el('div','bad','❌ Here is the correct sentence:'),el('div','answer',it.corrected));
       const ol=el('ol');(it.steps||[]).forEach(s=>ol.append(el('li',null,s)));n.append(ol);break}
     case 'nat':{n=el('div','note nat');n.append(el('b',null,'Sounds very unnatural: '),document.createTextNode(`“${it.quote}” → a native would say “${it.better}”.`));break}
@@ -491,54 +493,88 @@ function topCats(n){const t={};Object.values(S.mistakes).forEach(m=>t[m.cat]=(t[
 let mode='talk',msgParts=[],localSlips=[];
 
 // a slip found on the phone, mid-sentence
-function interrupt(h,raw,voice){
-  const ws=toks(raw),corr=ws.slice(),idx=findSeq(ws,h.wrong.split(' '),h.a);
-  if(idx>=0)corr.splice(idx,h.b-h.a+1,...h.right.split(' '));
+function joinParts(ms){return ms.map(m=>m.wrong).join(', and ')}
+function openItems(f){return (f.items||[]).filter(m=>!m.st)}
+function syncCard(f){const it=S.items.find(i=>i.type==='slip'&&i.id===f.id);if(it){it.parts=f.items.map(m=>({w:m.wrong,st:m.st||''}));it.count=f.items.length;it.chunk=joinParts(openItems(f))}renderChat();save()}
+function correctAll(raw,items){let ws=toks(raw);[...items].map(m=>({m,i:findSeq(ws,toks(m.wrong))})).filter(x=>x.i>=0).sort((a,b)=>b.i-a.i).forEach(({m,i})=>{ws.splice(i,toks(m.wrong).length,...toks(m.right))});return cap(ws.join(' '))+'.'}
+// collect every slip in what was said so far and stop the learner once for all of them
+function interrupt(hs,raw,voice,fromAI){
+  hs=(Array.isArray(hs)?hs:[hs]).filter(h=>h&&h.wrong);
+  const rw=toks(raw);scan(rw).filter(h=>h.b<rw.length-1||!voice).forEach(h=>hs.push(h));
+  const seen=new Set(),items=[];
+  hs.forEach(h=>{const k=toks(h.wrong).join(' ');if(!k||seen.has(k)||[...seen].some(x=>x.includes(k)||k.includes(x)))return;seen.add(k);items.push({wrong:k,right:toks(h.right).join(' '),cat:CATS[h.cat]?h.cat:'third_person'})});
+  items.sort((a,b)=>findSeq(rw,toks(a.wrong))-findSeq(rw,toks(b.wrong)));
   msgParts.push(raw);add({type:'me',text:raw});
-  const f={id:'L'+Date.now(),sentence:raw,corrected:cap(corr.join(' '))+'.',count:1,steps:stepsFor(h),items:[{wrong:h.wrong,right:h.right,cat:h.cat}],tries:0,local:true,h,voice};
-  localSlips.push(f);logMistake(f.items[0]);
+  const f={id:'L'+Date.now(),sentence:raw,corrected:correctAll(raw,items),count:items.length,steps:[],items,tries:0,local:true,voice};
+  localSlips.push(f);items.forEach(m=>logMistake(m));
   S.fix=f;mode='fix';buzz(false);recPause();
-  f.chunk=h.wrong;add({type:'slip',id:f.id,sentence:raw,count:1,chunk:h.wrong});renderChat();
-  setStatus('Stop! Say the part in bold again, fixed.',true);save();
+  f.chunk=joinParts(items);add({type:'slip',id:f.id,sentence:raw,count:items.length,chunk:f.chunk,parts:items.map(m=>({w:m.wrong,st:''}))});renderChat();
+  setStatus(items.length>1?'Stop! Say all the bold parts again, fixed.':'Stop! Say the part in bold again, fixed.',true);save();
   mood('frown',3000);jolt();
-  setTimeout(()=>speak('Hmm, wait. '+h.wrong+'? Say that again.',()=>{if(voice&&S.fix===f)listen(100)}),350);
+  setTimeout(()=>speak('Hmm, wait. '+f.chunk+'? Say '+(items.length>1?'those':'that')+' again.',()=>{if(voice&&S.fix===f)listen(100)}),350);
+  if(!fromAI)sweep(f,raw);
 }
-// check a retry of a phone-found slip; returns 'ok', 'bad' or '' (not sure yet)
+// ask the AI for any other slips in that part, and add them to the same card
+async function sweep(f,raw){
+  if(!apiKey||!S.liveAI||toks(raw).length<4)return;
+  let r;try{r=await ask(livePrompt(raw,raw))}catch(e){return}
+  if(S.fix!==f)return;const rw=toks(raw);let added=[];
+  (r&&Array.isArray(r.slips)?r.slips:[]).forEach(x=>{if(!x||!x.wrong||!x.right)return;const k=toks(x.wrong).join(' '),rt=toks(x.right).join(' ');
+    if(!k||k===rt||findSeq(rw,toks(k))<0||f.items.some(m=>m.wrong.includes(k)||k.includes(m.wrong)))return;
+    const m={wrong:k,right:rt,cat:CATS[x.cat]?x.cat:'third_person'};f.items.push(m);added.push(m);logMistake(m)});
+  if(!added.length)return;
+  f.items.sort((a,b)=>findSeq(rw,toks(a.wrong))-findSeq(rw,toks(b.wrong)));f.count=f.items.length;f.corrected=correctAll(raw,f.items);syncCard(f);
+  setStatus('Stop! Say all the bold parts again, fixed.',true);
+}
+// judge a retry, one slip at a time
 function judgeFix(f,stable,all,isEnd,fin){
   const words=isEnd?all:stable,late=isEnd||fin;
-  if(scan(words).filter(h=>late||h.b<words.length-1).length)return 'bad';
-  const wr=(f.items||[]).map(m=>toks(m.wrong||'')).filter(x=>x.length),rt=(f.items||[]).map(m=>toks(m.right||'')).filter(x=>x.length);
-  if(wr.some(x=>{const i=findSeq(words,x);return i>=0&&(late||i+x.length<words.length)}))return 'bad';
-  if(rt.length&&rt.every(x=>findSeq(words,x)>=0))return 'ok';
+  for(const m of openItems(f)){const rt=toks(m.right),wt=toks(m.wrong);
+    if(rt.length&&findSeq(words,rt)>=0){m.st='ok';m.bad=0}
+    else{const i=findSeq(words,wt);if(i>=0&&(late||i+wt.length<words.length))m.bad=1}}
+  const open=openItems(f);
+  if(!open.length)return 'ok';
+  if(isEnd&&open.some(m=>m.bad))return 'bad';
+  if(!isEnd&&open.every(m=>m.bad))return 'bad';
   if(isEnd&&words.length)return f.local?'unclear':'ask';
   return '';
 }
 function judged(v,raw,cont){
-  const f=S.fix;
-  if(v==='ok'||v==='bad'){endFix(v==='ok',raw,cont);return}
+  const f=S.fix;if(!f)return;
   if(v==='ask'){geminiFix(raw,cont);return}
-  f.unclear=(f.unclear||0)+1;
-  if(f.unclear>2){f.tries=Math.max(f.tries,1);endFix(false,raw,cont);return}
-  add({type:'err',text:'I didn\u2019t hear “'+(f.chunk||f.sentence)+'” in that. Say just that part again.'});
-  speak('Say just: '+(f.chunk||'that sentence')+', fixed.',()=>{if(cont&&S.fix===f)listen(100)});
+  if(v==='unclear'){
+    f.unclear=(f.unclear||0)+1;
+    if(f.unclear<=2){add({type:'me',text:raw,fix:true});add({type:'err',text:'I didn’t hear “'+joinParts(openItems(f))+'” in that. Say just that again.'});
+      speak('Say just: '+joinParts(openItems(f))+', fixed.',()=>{if(cont&&S.fix===f)listen(100)});return}
+    openItems(f).forEach(m=>m.bad=1);
+  }
+  attempt(raw,cont);
+}
+function attempt(raw,cont){
+  const f=S.fix;if(!f)return;
+  add({type:'me',text:raw,fix:true});
+  f.items.forEach(m=>{if(m.st==='ok'&&!m.counted){m.counted=1;const k=mKey(m);if(S.mistakes[k])S.mistakes[k].fixed++}});
+  const nowFail=[];
+  openItems(f).filter(m=>m.bad).forEach(m=>{m.bad=0;m.tries=(m.tries||0)+1;if(m.tries>=2){m.st='fail';nowFail.push(m)}});
+  nowFail.forEach(m=>add({type:'answer',corrected:m.right,steps:RULE[m.cat]?[RULE[m.cat][0],'Example: '+RULE[m.cat][1]]:[]}));
+  syncCard(f);
+  const open=openItems(f),tell=nowFail.map(m=>'It’s: '+m.right+'. ').join('');
+  if(!open.length){
+    if(f.items.every(m=>m.st==='ok')){mood('happy',1800);add({type:'try',ok:true});buzz(true);afterFix(cont)}
+    else{buzz(false);mood('frown',1800);speak(tell,()=>afterFix(cont))}
+    return}
+  buzz(false);mood('frown',1800);jolt();
+  add({type:'try',ok:false,again:true,left:joinParts(open)});save();idleStatus();
+  speak(tell+'Not yet. Still: '+joinParts(open)+'.',()=>{if(cont&&S.fix===f)listen(100)});
 }
 function unsureSlip(it){
-  const m={wrong:it.wrong||it.quote,right:it.right||'',cat:it.cat};logMistake(m);
+  const m={wrong:toks(it.wrong||it.quote).join(' '),right:toks(it.right||'').join(' '),cat:it.cat};logMistake(m);
   if(S.fix||busy){S.pending.push({sentence:it.quote,corrected:'',count:1,steps:[],items:[m],id:'u'+Date.now()});add({type:'err',text:'Saved to your fix list in Progress.'});return}
-  stopListen();S.fix={id:'u'+Date.now(),sentence:it.quote,corrected:it.quote.replace(m.wrong,m.right),count:1,steps:RULE[m.cat]?[RULE[m.cat][0],'Example: '+RULE[m.cat][1]]:[],items:[m],tries:0,chunk:m.wrong};mode='fix';
-  add({type:'slip',id:S.fix.id,sentence:it.quote,count:1,chunk:m.wrong});speak('Say that again: '+m.wrong,()=>{if(SR&&S.fix)listen(100)});
-}
-function endFix(ok,text,cont){
-  const f=S.fix;if(!f)return;
-  add({type:'me',text,fix:true});
-  if(ok){mood('happy',1800);add({type:'try',ok:true});buzz(true);(f.items||[]).forEach(m=>{const k=mKey(m);if(S.mistakes[k])S.mistakes[k].fixed++});afterFix(cont);return}
-  f.tries++;buzz(false);mood('frown',1800);jolt();
-  if(f.tries<2){add({type:'try',ok:false,again:true});save();idleStatus();speak('Not yet. Try once more.',()=>{if(cont&&S.fix===f)listen(100)});return}
-  add({type:'answer',corrected:f.corrected,steps:f.steps});
-  const it=(f.items||[])[0],rl=it&&RULE[it.cat];
-  speak((it&&it.right?'It\u2019s: '+it.right+'. ':'')+(rl?rl[0]:''),()=>afterFix(cont));
+  stopListen();S.fix={id:'u'+Date.now(),sentence:it.quote,corrected:correctAll(it.quote,[m]),count:1,steps:[],items:[m],tries:0,chunk:m.wrong};mode='fix';
+  add({type:'slip',id:S.fix.id,sentence:it.quote,count:1,chunk:m.wrong,parts:[{w:m.wrong,st:''}]});speak('Say that again: '+m.wrong,()=>{if(SR&&S.fix)listen(100)});
 }
 function afterFix(cont){
+
   const f=S.fix;S.fix=null;
   if(f&&f.local){mode='talk';renderChat();save();
     if(cont){setStatus('Keep going. Tap the mic when you finish your answer.');recResume();listen(300)}
@@ -587,13 +623,13 @@ async function analyze(text,ls){
 function apply(r,ls,chromeText){
   const ch=Array.isArray(r.chances)?r.chances:[],cN=typeof r.chances==='number'?Math.max(0,Math.round(r.chances)):ch.length;
   const slips=(Array.isArray(r.slips)?r.slips:[]).filter(s=>s&&s.sentence);
-  const caught=new Set(ls.map(s=>s.h.wrong));
+  const caught=new Set(ls.flatMap(s=>(s.items||[]).map(m=>m.wrong)));
   const isCaught=s=>(s.items||[]).length>0&&(s.items||[]).every(m=>[...caught].some(c=>toks(m.wrong).join(' ').includes(c)||c.includes(toks(m.wrong).join(' '))));
   const extra=slips.filter(s=>!isCaught(s));
   const c=cN,gSlip=Math.max(ch.filter(x=>!x.ok).length,slips.reduce((a,s)=>a+(+s.count||1),0));
-  const nSlip=Math.max(gSlip,ls.length+extra.reduce((a,s)=>a+(+s.count||1),0)),nc=Math.max(c,nSlip);
+  const lsN=ls.reduce((a,s)=>a+(s.items||[]).length,0),nSlip=Math.max(gSlip,lsN+extra.reduce((a,s)=>a+(+s.count||1),0)),nc=Math.max(c,nSlip);
   let meIdx=-1;S.items.forEach((it,i)=>{if(it.type==='me'&&!it.fix)meIdx=i});
-  S.undo={streak:S.streak,tens:S.tens,tc:S.tc,tok:S.tok,days:JSON.parse(JSON.stringify(S.days)),mistakes:JSON.parse(JSON.stringify(S.mistakes)),c:nc,local:ls.length,idx:meIdx};
+  S.undo={streak:S.streak,tens:S.tens,tc:S.tc,tok:S.tok,days:JSON.parse(JSON.stringify(S.days)),mistakes:JSON.parse(JSON.stringify(S.mistakes)),c:nc,local:lsN,idx:meIdx};
   const day=S.days[today()]||(S.days[today()]={c:0,ok:0,m:0});
   S.tc+=nc;S.tok+=nc-nSlip;day.c+=nc;day.ok+=nc-nSlip;day.m++;
   if(nSlip)S.streak=0;else if(c>=10)S.streak++;
@@ -618,8 +654,8 @@ function coach(text,m){add({type:'ai',text});idleStatus();mood(m||'happy');speak
 // slips that only Gemini found, after the answer
 function nextFix(){
   S.fix=S.queue.shift()||null;
-  if(S.fix){mode='fix';const f=S.fix;f.chunk=(f.items||[]).map(m=>m.wrong).filter(Boolean).join(' … ')||'';
-    add({type:'slip',id:f.id,sentence:f.sentence,count:f.count,chunk:f.chunk});buzz(false);setStatus('One more slip. Say the part in bold again, fixed.',true);
+  if(S.fix){mode='fix';const f=S.fix;f.items=(f.items||[]).filter(m=>m&&m.wrong).map(m=>({wrong:toks(m.wrong).join(' '),right:toks(m.right||'').join(' '),cat:m.cat}));if(!f.items.length)f.items=[{wrong:toks(f.sentence).join(' '),right:toks(f.corrected).join(' '),cat:'third_person'}];f.chunk=joinParts(f.items);
+    add({type:'slip',id:f.id,sentence:f.sentence,count:f.count,chunk:f.chunk,parts:f.items.map(m=>({w:m.wrong,st:''}))});buzz(false);setStatus('One more slip. Say the part in bold again, fixed.',true);
     mood('frown',3000);jolt();speak('One more. '+(f.chunk||f.sentence)+'. Say that again.',()=>{if(SR&&S.fix===f)listen(100)})}
   else{mode='talk';const h=S.held;S.held=null;S.undo=null;
     if(h)coach(h,S.heldMood);else{const last=[...S.items].reverse().find(i=>i.type==='ai');coach(last?'Back to our talk. '+last.text:OPENER)}}
@@ -629,8 +665,9 @@ async function geminiFix(text,cont){
   const f=S.fix;
   if(!apiKey){add({type:'err',text:errText({code:'no_key'})});return}
   setBusy(true,'Checking your fix');
-  let r;try{r=await ask(fixPrompt(f,text))}catch(e){setBusy(false);add({type:'err',text:errText(e,'say the sentence again')});if(cont)listen(300);return}
-  setBusy(false);endFix(!!(r&&r.ok),text,cont);
+  let r;try{r=await ask(fixPrompt(f,text))}catch(e){setBusy(false);add({type:'err',text:errText(e,'say it again')});if(cont)listen(300);return}
+  setBusy(false);if(S.fix!==f)return;
+  openItems(f).forEach(m=>{if(r&&r.ok){m.st='ok'}else m.bad=1});attempt(text,cont);
 }
 function skipFix(){if(!S.fix)return;const f=S.fix;stopListen();
   S.pending.push({sentence:f.sentence,corrected:f.corrected,count:f.count,steps:f.steps,items:f.items,id:f.id});S.pending=S.pending.slice(-30);
@@ -638,7 +675,7 @@ function skipFix(){if(!S.fix)return;const f=S.fix;stopListen();
 function speechError(){
   const f=S.fix;if(!f)return;stopListen();
   if(f.local){
-    localSlips=localSlips.filter(x=>x.id!==f.id);logMistake(f.items[0],-1);
+    localSlips=localSlips.filter(x=>x.id!==f.id);f.items.forEach(m=>logMistake(m,-1));
     S.items=S.items.filter(i=>!(i.type==='slip'&&i.id===f.id));
     add({type:'err',text:'Removed. That one doesn’t count.'});afterFix(!!f.voice);return}
   const u=S.undo;if(!u){afterFix(false);return}
@@ -665,7 +702,7 @@ function renderSheet(){
   const p=$('pending');p.textContent='';
   if(!S.pending.length)p.append(el('p','empty','Nothing waiting. Sentences you skip land here.'));
   S.pending.forEach((x,i)=>{const r=el('div','pend');const q=el('q',null,`${x.sentence} (${x.count} slip${x.count===1?'':'s'})`);const btn=el('button','ghost','Fix now');
-    btn.onclick=()=>{if(S.fix||busy)return;S.pending.splice(i,1);S.fix=Object.assign({},x,{tries:0,fromMsg:false,local:false,id:'p'+Date.now()});mode='fix';S.held=null;closeSheet();add({type:'slip',id:S.fix.id,sentence:x.sentence,count:x.count});idleStatus();renderChat()};
+    btn.onclick=()=>{if(S.fix||busy)return;S.pending.splice(i,1);const its=(x.items||[]).filter(m=>m&&m.wrong).map(m=>({wrong:toks(m.wrong).join(' '),right:toks(m.right||'').join(' '),cat:m.cat}));S.fix=Object.assign({},x,{items:its,tries:0,fromMsg:false,local:false,id:'p'+Date.now()});S.fix.chunk=joinParts(its);mode='fix';S.held=null;closeSheet();add({type:'slip',id:S.fix.id,sentence:x.sentence,count:its.length||x.count,chunk:S.fix.chunk,parts:its.map(m=>({w:m.wrong,st:''}))});idleStatus();renderChat()};
     r.append(q,btn);p.append(r)});
   const m=$('mistakes');m.textContent='';
   const groups={};Object.values(S.mistakes).forEach(x=>(groups[x.cat]=groups[x.cat]||[]).push(x));
@@ -708,20 +745,35 @@ async function liveCheck(){
   liveBusy=false;
   if(tid!==turnId||mode!=='talk'||!want)return;
   const sl=(r&&Array.isArray(r.slips)?r.slips:[]).filter(x=>x&&x.wrong&&x.right&&toks(x.wrong).join(' ')!==toks(x.right).join(' '));
-  for(const x of sl){const wt=toks(x.wrong),raw=(done+' '+sess).trim(),rw=toks(raw);if(!wt.length)continue;
+  const raw=(done+' '+sess).trim(),rw=toks(raw),found=[];
+  for(const x of sl){const wt=toks(x.wrong);if(!wt.length)continue;
     let a=findSeq(rw,wt);
     if(a<0){const rt=toks(x.right),lw=wt.find((t,i)=>t!==rt[i])||wt[wt.length-1],j=rw.lastIndexOf(lw);if(j>=0&&!rt.includes(lw))a=Math.max(0,j-wt.indexOf(lw))}
     if(a<0)continue;
-    stopListen();interrupt({a,b:a+wt.length-1,wrong:wt.join(' '),right:toks(x.right).join(' '),cat:CATS[x.cat]?x.cat:'third_person'},raw,true);return}
+    found.push({a,b:a+wt.length-1,wrong:rw.slice(a,a+wt.length).join(' '),right:toks(x.right).join(' '),cat:CATS[x.cat]?x.cat:'third_person'})}
+  if(found.length){holdSlip(found,true);return}
   liveCheck();
 }
+// first slip: frown right away, keep listening ~1.2 s to catch the next slips too, then stop once for all
+let hold=null;
+function holdSlip(hs,ai){
+  if(hold){hold.hs.push(...hs);if(ai)hold.ai=1;return}
+  hold={hs:[...hs],ai:!!ai,t:setTimeout(fireHold,1200)};
+  mood('frown',4000);jolt();buzz(false);setStatus('Hmm…',true);
+}
+function fireHold(){
+  const h=hold;hold=null;if(!h)return;clearTimeout(h.t);
+  if(mode!=='talk')return;
+  const raw=(done+' '+sess).trim();stopListen();interrupt(h.hs,raw,true,h.ai);
+}
 function endTurnBySilence(){
+  if(hold){fireHold();return}
   if(mode!=='talk'||!want||busy||!(done+' '+sess).trim())return;
   if(liveBusy){turnT=setTimeout(endTurnBySilence,400);return}
   if(rec&&listening){finishing=true;want=false;try{rec.stop()}catch(e){}}
   else{const t=(done+' '+sess).trim();stopListen();tapped(t)}
 }
-function stopListen(){clearTimeout(fixT);clearTimeout(turnT);turnId++;lastFinal='';liveSent=0;want=false;const r=rec;rec=null;try{r&&r.abort()}catch(e){}listening=false;done='';sess='';$('live').textContent='';micUI()}
+function stopListen(){if(hold){clearTimeout(hold.t);hold=null}clearTimeout(fixT);clearTimeout(turnT);turnId++;lastFinal='';liveSent=0;want=false;const r=rec;rec=null;try{r&&r.abort()}catch(e){}listening=false;done='';sess='';$('live').textContent='';micUI()}
 function listen(delay){stopListen();want=true;micUI();setTimeout(()=>{if(want&&!rec)startRec()},delay||0)}
 function startRec(){
   const r=new SR();rec=r;r.lang='en-US';r.interimResults=true;r.continuous=!isAndroid;r.maxAlternatives=1;
@@ -748,27 +800,28 @@ function heard(stable,all,isEnd,fin){
   if(busy)return false;
   if(mode==='talk'){
     const hits=scan(isEnd?all:stable).filter(h=>isEnd||fin||h.b<stable.length-1);
-    if(hits.length){const raw=(done+' '+sess).trim();stopListen();interrupt(hits[0],raw,true);return true}
+    if(hits.length){holdSlip(hits);return false}
     return false;
   }
   const f=S.fix;if(!f)return false;
   const raw=(done+' '+sess).trim();
   const v=judgeFix(f,stable,all,isEnd,fin);if(!v)return false;
-  stopListen();judged(v,raw,true);return true;
+  stopListen();if(v==='ok'||v==='bad')attempt(raw,true);else judged(v,raw,true);return true;
 }
 // the mic was tapped to finish
 function tapped(t){
   if(mode==='fix'&&S.fix){
     if(!t.trim()){idleStatus();return}
-    const w=toks(t);judged(judgeFix(S.fix,w,w,true),t,false);return;
+    const w=toks(t),v=judgeFix(S.fix,w,w,true);if(v==='ok'||v==='bad')attempt(t,false);else judged(v||'unclear',t,false);return;
   }
   const w=toks(t),hits=scan(w);
-  if(hits.length){interrupt(hits[0],t,false);return}
+  if(hits.length){interrupt(hits,t,false);return}
   finishMessage(t);
 }
 mic.onclick=()=>{
   try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}
   if(!SR){$('kbd').classList.add('show');$('txt').focus();return}
+  if(hold&&mode==='talk'){fireHold();return}
   if(want||listening){
     if(rec&&listening){finishing=true;want=false;try{rec.stop()}catch(e){}}
     else{const t=(done+' '+sess).trim();stopListen();tapped(t)}

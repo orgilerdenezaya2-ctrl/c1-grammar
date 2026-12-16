@@ -146,7 +146,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 18</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 19</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -154,9 +154,9 @@ a{color:var(--slate);font-weight:600}
   <p id="keyMsg" class="empty"></p>
   <h4>Her brain</h4>
   <div class="opts">
-    <label><input type="radio" name="brain" value="gemini"> Gemini: free, uses your Google key</label>
-    <label><input type="radio" name="brain" value="claude"> Claude: Haiku checks you, Sonnet talks with you (about $0.15 to $0.40 per 30 min)</label>
-    <label><input type="radio" name="brain" value="haiku"> Claude Haiku only: cheapest, shallower talk (about $0.05 per 30 min)</label>
+    <label><input type="radio" name="brain" value="gemini"> Gemini: free (recommended)</label>
+    <label><input type="radio" name="brain" value="claude"> Claude Sonnet: paid, optional</label>
+    <label><input type="radio" name="brain" value="haiku"> Claude Haiku: paid, optional</label>
   </div>
   <div id="cBox">
   <p class="empty">Claude needs a paid key from the Claude Console with prepaid credit. It's separate from your Claude subscription and doesn't touch your Claude limit. The key is saved only in this browser. Keep your Gemini key too: on PC, Gemini still re-listens to your voice to fix misheard words.</p>
@@ -203,30 +203,56 @@ async function listModels(key){
   let r;try{r=await fetch(API+'?pageSize=200',{headers:{'x-goog-api-key':key}})}catch(e){throw{code:'net'}}
   if(!r.ok)throw{code:(r.status===400||r.status===403)?'bad_key':'http'+r.status};
   const j=await r.json();
-  const names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>String(m.name).replace('models/',''));
-  const score=n=>{if(!/flash/.test(n)||/image|tts|audio|live|embed|exp|robot|computer|native/.test(n))return -1;
-    if(n==='gemini-flash-lite-latest')return 999;if(n==='gemini-flash-latest')return 1;const v=parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
-    return v*10+(/lite/.test(n)?8:0)+(/preview/.test(n)?-2:0)+(/-\d{3}$|\d{2}-\d{4}/.test(n)?-1:0)};
-  return names.filter(n=>score(n)>=0).sort((a,b)=>score(b)-score(a));
+  return (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>String(m.name).replace('models/',''))
+    .filter(n=>/^gemini-/.test(n)&&!/image|tts|audio|live|embed|exp|robot|computer|native|nano|banana|veo|imagen/.test(n));
 }
-async function gemAsk(prompt,audio){
+const gver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
+// fast and cheap: live checks and fix checks
+function fastList(names){const sc=n=>{if(!/flash/.test(n))return -1;if(n==='gemini-flash-lite-latest')return 999;if(n==='gemini-flash-latest')return 1;
+  return gver(n)*10+(/lite/.test(n)?8:0)+(/preview/.test(n)?-2:0)+(/-\d{3}$|\d{2}-\d{4}/.test(n)?-1:0)};
+  return names.filter(n=>sc(n)>=0).sort((a,b)=>sc(b)-sc(a))}
+// smartest free model: her replies. Models with no free quota get skipped and remembered.
+function smartList(names){const sc=n=>{if(/lite|gemma/.test(n))return -1;
+  if(n==='gemini-pro-latest')return 1000;if(n==='gemini-flash-latest')return 300;
+  const v=gver(n);if(!v)return -1;return v*100+(/pro/.test(n)?50:/flash/.test(n)?30:20)+(/preview/.test(n)?-5:0)+(/-\d{3}$|\d{2}-\d{4}/.test(n)?-3:0)};
+  return names.filter(n=>sc(n)>=0).sort((a,b)=>sc(b)-sc(a))}
+const DEADK='scoach.dead',SMK='scoach.smart',USEK='scoach.use';
+let dead={};try{dead=JSON.parse(localStorage.getItem(DEADK)||'{}')}catch(e){}
+const isDead=m=>dead[m]&&dead[m]>Date.now();
+function kill(m,ms){dead[m]=Date.now()+ms;try{localStorage.setItem(DEADK,JSON.stringify(dead))}catch(e){}}
+// count free requests per day, so live checks can step back before the daily limit
+let use={d:'',n:0};try{use=JSON.parse(localStorage.getItem(USEK)||'{"d":"","n":0}')}catch(e){}
+function countUse(){const d=new Date().toDateString();if(use.d!==d)use={d,n:0};use.n++;try{localStorage.setItem(USEK,JSON.stringify(use))}catch(e){}}
+const usedToday=()=>use.d===new Date().toDateString()?use.n:0;
+let smart='';try{smart=localStorage.getItem(SMK)||''}catch(e){}
+async function gemAsk(prompt,audio,role){
   prompt=prompt.replace('<<DATA>>','\n');
   if(!apiKey)throw{code:'no_key'};
   if(!cands)cands=await listModels(apiKey);
-  const list=[...new Set([model,...cands].filter(Boolean))].slice(0,4);
+  const fast=[...new Set([model,...fastList(cands)].filter(Boolean))].slice(0,4);
+  const turn=role==='turn',sp=turn?[...new Set([smart,...smartList(cands)].filter(m=>m&&!isDead(m)))].slice(0,3):[];
+  const list=[...sp,...fast.filter(m=>!sp.includes(m))];
   let last={code:'no_model'};
   for(const m of list){
-    for(const think of [{thinkingLevel:'minimal'},{thinkingLevel:'low'},{thinkingBudget:0},null]){
-      const gc={responseMimeType:'application/json',temperature:0.3};
+    const isSmart=sp.includes(m);
+    const thinks=isSmart?[{thinkingLevel:'minimal'},{thinkingLevel:'low'},{thinkingBudget:128},null]:[{thinkingLevel:'minimal'},{thinkingLevel:'low'},{thinkingBudget:0},null];
+    for(const think of thinks){
+      const gc={responseMimeType:'application/json',temperature:turn?0.9:0.3};
       if(think)gc.thinkingConfig=think;
-      let r;try{r=await fetch(API+'/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify({contents:[{role:'user',parts:audio?[{inlineData:{mimeType:audio.mime,data:audio.b64}},{text:prompt}]:[{text:prompt}]}],generationConfig:gc})})}catch(e){throw{code:'net'}}
-      if(r.ok){const j=await r.json();const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');
-        if(m!==model){model=m;try{localStorage.setItem(MKEY,m)}catch(e){}}
+      let r;try{countUse();r=await fetch(API+'/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify({contents:[{role:'user',parts:audio?[{inlineData:{mimeType:audio.mime,data:audio.b64}},{text:prompt}]:[{text:prompt}]}],generationConfig:gc})})}catch(e){throw{code:'net'}}
+      if(r.ok){const j=await r.json();const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+        if(isSmart){if(m!==smart){smart=m;try{localStorage.setItem(SMK,m)}catch(e){}}}
+        else if(!turn&&m!==model){model=m;try{localStorage.setItem(MKEY,m)}catch(e){}}
         return parseJ(t)}
       const body=await r.text();
       if(r.status===400&&think&&/think|level|budget/i.test(body))continue;
       if(/API key not valid|API_KEY_INVALID/i.test(body))throw{code:'bad_key'};
-      if(r.status===429&&!/limit: 0\b/.test(body))throw{code:'rate_limited'};
+      if(r.status===429){
+        if(/limit: 0\b/.test(body)){if(isSmart)kill(m,7*864e5)}       // no free quota for this model
+        else if(isSmart){kill(m,/PerDay|per day/i.test(body)?6*36e5:65e3)} // smart model busy: use the next one
+        else throw{code:'rate_limited'};
+        last={code:'rate_limited'};break}
+      if(r.status===404||(r.status===400&&/not found|not supported/i.test(body))){if(isSmart)kill(m,7*864e5)}
       last={code:'http'+r.status};break;
     }
   }
@@ -266,7 +292,7 @@ async function claudeAsk(prompt,role){
   throw{code:'http400'};
 }
 // role: 'live' and 'fix' are fast checks, 'turn' is her reply
-function ask(prompt,audio,role){return useClaude()&&!audio?claudeAsk(prompt,role||'live'):gemAsk(prompt,audio)}
+function ask(prompt,audio,role){return useClaude()&&!audio?claudeAsk(prompt,role||'live'):gemAsk(prompt,audio,role)}
 function errText(e,what){const c=e&&e.code;
   if(c==='no_key')return brain==='gemini'?'Add your free Gemini key first. Tap the chart icon at the top.':'Add your Claude key first. Tap the chart icon at the top.';
   if(c==='bad_ckey')return 'Anthropic refused your Claude key. Check it in the settings (chart icon).';
@@ -384,7 +410,7 @@ JOB 2, REPLY as a real conversation partner: a sharp, opinionated, funny woman i
 - React first, out loud and with feeling, to what they ACTUALLY said: laugh, gasp, disagree hard, tease them, admit when they got you. Quote or name their point. Never a generic "Interesting!".
 - Then argue. Take a clear, bold side (even an uncomfortable one) and back it with a concrete reason, a vivid example, a story about a specific person, or a numbers-and-stakes scenario. Build on what they said earlier and call back to it.
 - Stay concrete. BANNED: vague open questions like "Do you think people will change?", "What do you think about...?", "How do you feel about...?", "What do you think people will argue about?". Those can be answered in three words.
-- Instead, put a SPECIFIC case on the table: a named person in a tight spot (e.g. "Maya finds out her best friend's husband is cheating. She's the only one who knows..."), a hard dilemma with real stakes, a strange hypothetical (a pill that erases one memory, a city that bans lying, an AI that knows your partner better than you), or a bold claim you defend ("Honestly, I think loyalty is overrated, and here's why..."). Themes: morality, identity, love and loyalty, power, money, truth and lies, technology and AI, family, ambition, freedom, fairness.
+- Instead, put a SPECIFIC case on the table: a named person in a tight spot (e.g. "Maya finds out her best friend's husband is cheating. She's the only one who knows..."), a hard dilemma with real stakes, a strange hypothetical (a pill that erases one memory, a city that bans lying, an AI that knows your partner better than you), or a bold claim you defend ("Honestly, I think loyalty is overrated, and here's why..."). Themes: morality, identity, love and loyalty, power, money, truth and lies, technology and AI, family, ambition, freedom, fairness. Every case must open a big abstract question (what we owe each other, whether people really change, if truth beats kindness, whether free will is real), and you say out loud what that bigger question is and where you stand on it.
 - Finish with a pointed challenge that can't be answered in a few words: make them pick a side AND defend it, judge what a specific person should do and why, or prove you wrong. Example endings: "So what should Maya do, and what does she owe her friend?", "Convince me I'm wrong." 
 - If they answered too briefly, call it out playfully and push for the reasons ("That's it? No way, you don't get off that easy. Why?").
 - When a topic has run its course or they seem bored, jump to a fresh, surprising one. Never repeat an earlier scenario.
@@ -593,7 +619,7 @@ function interrupt(hs,raw,voice,fromAI,settled){
 }
 // ask the AI for any other slips in that part, and add them to the same card
 async function sweep(f,raw){
-  if(!hasBrain()||!S.liveAI||toks(raw).length<4)return;
+  if(!hasBrain()||!S.liveAI||toks(raw).length<4||(!useClaude()&&usedToday()>=LIVE_DAY))return;
   let r;try{r=await ask(livePrompt(raw,raw))}catch(e){return}
   if(S.fix!==f)return;const rw=toks(raw);let added=[];
   (r&&Array.isArray(r.slips)?r.slips:[]).forEach(x=>{if(!x||!x.wrong||!x.right)return;const k=toks(x.wrong).join(' '),rt=toks(x.right).join(' ');
@@ -823,17 +849,21 @@ const mic=$('mic');
 function micUI(){const on=want||listening;{const f=document.getElementById('face');if(f&&!talking){if(on&&f.dataset.mood==='neutral')mood('listen');else if(!on&&f.dataset.mood==='listen')mood('neutral')}}mic.classList.toggle('on',on);mic.setAttribute('aria-label',on?'Finish':'Start speaking');
   if(on&&!busy)setStatus(mode==='fix'?'Say the part in bold again, fixed.':S.autoReply?'Listening. Just talk. I answer when you stop for 3 seconds.':'Listening. Keep talking. Tap the mic when you finish.',mode==='fix')}
 /* live AI check while talking + answer on silence */
-let lastFinal='',liveSent=0,liveBusy=false,liveCool=0,turnT=0,turnId=0,liveLast=0,liveGap=1200,liveQ=0;
+let lastFinal='',liveSent=0,liveBusy=false,liveCool=0,turnT=0,turnId=0,liveLast=0,liveGap=2500,liveQ=0;
+const LIVE_DAY=600; // after this many free requests today, live checks stay on the phone only
+const TRIG=/(^| )(\w{2,}s|is|are|was|were|has|have|do|does|don't|doesn't|isn't|aren't|wasn't|weren't|hasn't|haven't|he|she|it|they|people|everyone|everybody|nobody|someone|somebody|\d+|two|three|four|five|six|seven|eight|nine|ten|many|few|several|both|all|some|lot|bunch|couple|each|every|one|can|will|would|should|must|to)( |$)/;
 async function liveCheck(){
   if(!hasBrain()||!S.liveAI||liveBusy||mode!=='talk'||!want)return;
-  const ws=toks(lastFinal);if(ws.length-liveSent<3)return;
+  if(!useClaude()&&usedToday()>=LIVE_DAY)return;
+  const ws=toks(lastFinal);if(ws.length-liveSent<5)return;
+  if(!TRIG.test(ws.slice(Math.max(0,liveSent-2)).join(' '))){liveSent=ws.length;return}
   const wait=Math.max(liveCool,liveLast+liveGap)-Date.now();
   if(wait>0){clearTimeout(liveQ);liveQ=setTimeout(liveCheck,wait+20);return}
   liveLast=Date.now();
   const from=Math.max(0,liveSent-6),frag=ws.slice(from).join(' '),fresh=ws.slice(liveSent).join(' '),tid=turnId;
   liveSent=ws.length;liveBusy=true;
   let r;try{r=await ask(livePrompt(frag,fresh))}catch(e){liveBusy=false;if(e&&e.code==='rate_limited'){liveGap=Math.min(8000,liveGap*2);liveCool=Date.now()+6000;liveSent=Math.max(0,liveSent-8)}if(tid===turnId)liveCheck();return}
-  liveGap=Math.max(1200,liveGap-400);
+  liveGap=Math.max(2500,liveGap-400);
   liveBusy=false;
   if(tid!==turnId||mode!=='talk'||!want)return;
   const sl=(r&&Array.isArray(r.slips)?r.slips:[]).filter(x=>x&&x.wrong&&x.right&&toks(x.wrong).join(' ')!==toks(x.right).join(' '));
@@ -950,10 +980,10 @@ $('cKeySave').onclick=async()=>{const k=$('cKeyIn').value.trim();if(!k)return;$(
     if(r.status===401||r.status===403)throw{code:'bad_ckey'};if(!r.ok)throw{code:'http'+r.status};
     cKey=k;try{localStorage.setItem(CKEY,k)}catch(e){}cInfo();closeSheet();setStatus('Claude is her brain now. Tap the big red mic and start talking.',true)}
   catch(e){$('cKeyMsg').textContent=e.code==='bad_ckey'?'Anthropic refused this key. Copy it again from the Claude Console.':e.code==='net'?'No internet connection.':'Could not use this key ('+e.code+').'}};
-function keyInfo(){$('keyMsg').textContent=apiKey?('Key saved.'+(model?' Model: '+model+'.':'')):'No key yet. Follow the link, copy your key, paste it here and tap Save.'}
+function keyInfo(){$('keyMsg').textContent=apiKey?('Key saved.'+(smart?' She talks with '+smart+'.':'')+(model?' Live checks: '+model+'.':'')+' Free requests today: '+usedToday()+'.'):'No key yet. Follow the link, copy your key, paste it here and tap Save.'}
 keyInfo();
 $('keySave').onclick=async()=>{const k=$('keyIn').value.trim();if(!k)return;$('keyMsg').textContent='Checking your key...';
-  try{const c=await listModels(k);if(!c.length)throw{code:'no_model'};apiKey=k;cands=c;model='';try{localStorage.setItem(KKEY,k);localStorage.removeItem(MKEY)}catch(e){}
+  try{const c=await listModels(k);if(!fastList(c).length)throw{code:'no_model'};apiKey=k;cands=c;smart='';dead={};try{localStorage.removeItem(SMK);localStorage.removeItem(DEADK)}catch(e){}model='';try{localStorage.setItem(KKEY,k);localStorage.removeItem(MKEY)}catch(e){}
     $('keyMsg').textContent='Key saved.';brainTag();closeSheet();setStatus('Key saved! Now tap the big red mic below and start talking.',true)}
   catch(e){$('keyMsg').textContent=e.code==='bad_key'?'Google refused this key. Copy it again from AI Studio.':e.code==='net'?'No internet connection.':'Could not use this key ('+e.code+').'}};
 if(!hasBrain()){renderSheet();$('sheet').classList.add('show');keyInfo()}

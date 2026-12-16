@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#CFD6C4">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="-s coach">
 <title>-s ending coach (free)</title>
 <meta name="claude:search" content="A voice-first English grammar coach for -s endings and subject-verb agreement. You speak, it checks each message right away for plural nouns, he/she/it verbs, is/are, was/were, has/have and does/do, pauses on any slip until you fix it yourself, and keeps a streak out of 10, accuracy and a log of repeat mistakes. Looks like a chat with a big red microphone button.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -112,7 +117,7 @@ a{color:var(--slate);font-weight:600}
 </style></head><body>
 <div class="app">
 <header>
-  <h1><span>-s</span> coach <button id="brainTag" class="brainTag" aria-label="Which AI brain is on. Tap to change."></button></h1>
+  <h1><span>-s</span> coach <button id="brainTag" class="brainTag" aria-label="Which AI brain is on. Tap to change."></button><button id="installBtn" class="brainTag cl" hidden>Install app</button></h1>
   <div class="stat" id="streak"><b>0/10</b><small>streak</small></div>
   <div class="stat" id="acc"><b>–</b><small>accuracy</small></div>
   <button class="icon" id="openLog" aria-label="Progress and settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
@@ -146,7 +151,7 @@ a{color:var(--slate);font-weight:600}
 </div>
 
 <div id="sheet" role="dialog" aria-label="Progress"><div class="wrap">
-  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 19</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
+  <div class="top"><h2>Your progress <small style="font:400 13px Nunito,sans-serif;color:var(--mute)">version 20</small></h2><button class="icon" id="closeLog" aria-label="Close">✕</button></div>
   <h4>Free Gemini key</h4>
   <p class="empty">The coach runs on Google's free Gemini API. Your key is saved only in this browser on this phone.</p>
   <div class="keyrow"><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your key here"><button class="primary" id="keySave">Save</button></div>
@@ -988,5 +993,12 @@ $('keySave').onclick=async()=>{const k=$('keyIn').value.trim();if(!k)return;$('k
   catch(e){$('keyMsg').textContent=e.code==='bad_key'?'Google refused this key. Copy it again from AI Studio.':e.code==='net'?'No internet connection.':'Could not use this key ('+e.code+').'}};
 if(!hasBrain()){renderSheet();$('sheet').classList.add('show');keyInfo()}
 }
+</script>
+<script>
+if('serviceWorker' in navigator&&isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+let instEv=null;const ib=document.getElementById('installBtn');
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;ib.hidden=false});
+ib.onclick=async()=>{if(!instEv)return;instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;ib.hidden=true};
+addEventListener('appinstalled',()=>{ib.hidden=true});
 </script>
 </body></html>

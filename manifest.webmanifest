@@ -1,0 +1,17 @@
+{
+  "name": "-s coach",
+  "short_name": "-s coach",
+  "description": "Voice-first English grammar coach for -s endings, with a conversation partner who argues back.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#DAE8E3",
+  "theme_color": "#CFD6C4",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
